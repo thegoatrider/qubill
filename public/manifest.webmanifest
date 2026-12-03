@@ -1,6 +1,6 @@
 {
-  "name": "CounterOS Restaurant Billing Platform",
-  "short_name": "CounterOS",
+  "name": "Qubill Restaurant Billing Platform",
+  "short_name": "Qubill",
   "description": "Fast, GST-ready restaurant billing, multi-outlet management, and cloud POS portal.",
   "start_url": "/dashboard",
   "display": "standalone",

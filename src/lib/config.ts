@@ -15,10 +15,10 @@ export interface AppConfig {
 export function getAppConfig(): AppConfig {
   const gstRaw = Number(process.env.GST_RATE_PERCENT ?? "18");
   return {
-    appName: process.env.NEXT_PUBLIC_APP_NAME?.trim() || "CounterOS",
+    appName: process.env.NEXT_PUBLIC_APP_NAME?.trim() || "Qubill",
     companyName:
       process.env.NEXT_PUBLIC_COMPANY_NAME?.trim() ||
-      "CounterOS Technologies Pvt. Ltd.",
+      "Qubill Technologies Pvt. Ltd.",
     tagline:
       process.env.NEXT_PUBLIC_APP_TAGLINE?.trim() ||
       "Fast, GST-ready restaurant billing, outlet management, and cloud POS built for growing hospitality brands.",

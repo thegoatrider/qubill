@@ -1,5 +1,5 @@
 {
-  "name": "billing-platform",
+  "name": "qubill",
   "version": "0.1.0",
   "private": true,
   "scripts": {

@@ -1,4 +1,4 @@
-# billing-platform — Commercial Restaurant Billing SaaS Platform
+# Qubill — Commercial Restaurant Billing SaaS Platform
 
 Complete commercial SaaS website, centralized platform backend, customer management portal, licensing & payment APIs, and role-protected administration console built with **Next.js 16 (App Router) + TypeScript + Tailwind CSS + Supabase + Razorpay + Ed25519 Licensing**.
 
