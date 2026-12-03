@@ -15,8 +15,11 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
   const router = useRouter();
   const [step, setStep] = useState<"details" | "otp">("details");
 
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [organizationName, setOrganizationName] = useState("");
   const [outletName, setOutletName] = useState("Main Outlet");
   const [outletCity, setOutletCity] = useState("");
@@ -27,18 +30,41 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
+  async function finalizeProvisioning() {
+    try {
+      await fetch("/api/auth/provision", { method: "POST" });
+    } catch {
+      // Provisioning is also enforced by DB trigger and retried on /dashboard
+    }
+  }
+
   async function handleSignup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setInfo(null);
+
+    if (!fullName.trim()) {
+      setError("Please enter your full name.");
+      return;
+    }
+
+    if (phone.replace(/\D/g, "").length < 10) {
+      setError("Please enter a valid 10-digit phone number.");
+      return;
+    }
 
     if (password.length < 8) {
       setError("Password must be at least 8 characters long.");
       return;
     }
 
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
     if (!organizationName.trim()) {
-      setError("Please enter your business or organization name.");
+      setError("Please enter your restaurant or business name.");
       return;
     }
 
@@ -50,6 +76,8 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
         password,
         options: {
           data: {
+            full_name: fullName.trim(),
+            phone: phone.trim(),
             organization_name: organizationName.trim(),
             outlet_name: outletName.trim() || "Main Outlet",
             outlet_city: outletCity.trim(),
@@ -76,6 +104,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
       }
 
       if (data.session) {
+        await finalizeProvisioning();
         router.replace("/dashboard");
         router.refresh();
         return;
@@ -83,7 +112,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
 
       setStep("otp");
       setInfo(
-        `We sent a verification code to ${email.trim().toLowerCase()}. Enter it below to activate your 60-day trial.`
+        `We sent a verification code to ${email.trim().toLowerCase()}. Enter it below (or click the confirmation link in your email) to activate your 60-day trial.`
       );
     } catch (err) {
       setError(
@@ -121,6 +150,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
         return;
       }
 
+      await finalizeProvisioning();
       router.replace("/dashboard");
       router.refresh();
     } catch (err) {
@@ -268,8 +298,8 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
         Create your {appName} account
       </h1>
       <p className="mt-1.5 text-sm text-slate-600">
-        We will automatically set up your organization, first outlet, and
-        2-month free trial.
+        One account unlocks your owner dashboard and the restaurant billing app
+        with a 60-day free trial.
       </p>
 
       {error ? (
@@ -282,6 +312,48 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
       ) : null}
 
       <form onSubmit={handleSignup} className="mt-6 space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="fullName"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Full name
+            </label>
+            <input
+              id="fullName"
+              name="fullName"
+              type="text"
+              autoComplete="name"
+              required
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Riya Sharma"
+              className="mt-1.5 block min-h-11 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="phone"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Phone number
+            </label>
+            <input
+              id="phone"
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98765 43210"
+              className="mt-1.5 block min-h-11 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
+            />
+          </div>
+        </div>
+
         <div>
           <label
             htmlFor="email"
@@ -297,30 +369,53 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="owner@yourshop.com"
+            placeholder="owner@yourrestaurant.in"
             className="mt-1.5 block min-h-11 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
           />
         </div>
 
-        <div>
-          <label
-            htmlFor="password"
-            className="block text-sm font-medium text-slate-700"
-          >
-            Password
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 8 characters"
-            className="mt-1.5 block min-h-11 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
-          />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="password"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Password
+            </label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Min. 8 characters"
+              className="mt-1.5 block min-h-11 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="confirmPassword"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Confirm password
+            </label>
+            <input
+              id="confirmPassword"
+              name="confirmPassword"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Repeat password"
+              className="mt-1.5 block min-h-11 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
+            />
+          </div>
         </div>
 
         <div className="border-t border-slate-100 pt-4">
@@ -328,7 +423,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
             htmlFor="organizationName"
             className="block text-sm font-medium text-slate-700"
           >
-            Business / Organization name
+            Restaurant / Organization name
           </label>
           <input
             id="organizationName"
@@ -337,7 +432,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
             required
             value={organizationName}
             onChange={(e) => setOrganizationName(e.target.value)}
-            placeholder="e.g. Sunrise Foods Pvt Ltd"
+            placeholder="e.g. Spice Route Kitchen"
             className="mt-1.5 block min-h-11 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
           />
         </div>
@@ -389,11 +484,11 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>Sending verification code...</span>
+              <span>Creating workspace...</span>
             </>
           ) : (
             <>
-              <span>Continue with email OTP</span>
+              <span>Start 60-Day Free Trial</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </>
           )}

@@ -1,0 +1,182 @@
+import { NextResponse } from "next/server";
+import { recordAuditLog } from "@/lib/audit";
+import { getRequestUser, verifyOrgMembership } from "@/lib/auth-server";
+import { getAppConfig, isRazorpayConfigured } from "@/lib/config";
+import { calculateGstPaise } from "@/lib/gst";
+import { getCyclePriceSummary } from "@/lib/pricing";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { createRazorpayOrder } from "@/lib/razorpay";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { BillingCycle } from "@/lib/types";
+
+interface CreateOrderBody {
+  organizationId?: string;
+  planSlug?: string;
+  billingCycle?: BillingCycle;
+}
+
+export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`billing-order:${ip}`, 15, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
+  const user = await getRequestUser(request);
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (!isRazorpayConfigured()) {
+    return NextResponse.json(
+      {
+        error:
+          "Razorpay test/live credentials (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured on the server yet.",
+        code: "RAZORPAY_NOT_CONFIGURED",
+      },
+      { status: 503 }
+    );
+  }
+
+  let body: CreateOrderBody;
+  try {
+    body = (await request.json()) as CreateOrderBody;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const organizationId = body.organizationId?.trim();
+  const planSlug = body.planSlug?.trim();
+  const billingCycle = body.billingCycle;
+
+  if (
+    !organizationId ||
+    !planSlug ||
+    !billingCycle ||
+    !["monthly", "quarterly", "annual"].includes(billingCycle)
+  ) {
+    return NextResponse.json(
+      { error: "organizationId, planSlug, and valid billingCycle are required." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const membership = await verifyOrgMembership(user.id, organizationId, true);
+    if (!membership.isMember) {
+      return NextResponse.json(
+        { error: "Only organization owners or admins can initiate billing." },
+        { status: 403 }
+      );
+    }
+
+    const admin = createAdminClient();
+    const [{ data: plan }, { data: org }, { data: sub }] = await Promise.all([
+      admin
+        .from("plans")
+        .select(
+          "id, slug, name, currency, monthly_price, quarterly_price, annual_price, gst_rate_percent"
+        )
+        .eq("slug", planSlug)
+        .eq("is_active", true)
+        .single(),
+      admin
+        .from("organizations")
+        .select("id, name, billing_email, state_code, gstin")
+        .eq("id", organizationId)
+        .single(),
+      admin
+        .from("subscriptions")
+        .select("id")
+        .eq("organization_id", organizationId)
+        .maybeSingle(),
+    ]);
+
+    if (!plan || !org) {
+      return NextResponse.json(
+        { error: "Selected plan or organization not found." },
+        { status: 404 }
+      );
+    }
+
+    const { sellerStateCode, gstRatePercent } = getAppConfig();
+    const priceSummary = getCyclePriceSummary(plan, billingCycle);
+    const gst = calculateGstPaise(
+      priceSummary.totalPrice,
+      Number(plan.gst_rate_percent ?? gstRatePercent),
+      sellerStateCode,
+      org.state_code || sellerStateCode
+    );
+
+    const receipt = `rcpt_${organizationId.slice(0, 8)}_${Date.now()}`;
+    const order = await createRazorpayOrder({
+      amountPaise: gst.totalPaise,
+      currency: plan.currency || "INR",
+      receipt,
+      notes: {
+        organization_id: organizationId,
+        plan_slug: plan.slug,
+        billing_cycle: billingCycle,
+        user_id: user.id,
+      },
+    });
+
+    const { data: paymentRow, error: payErr } = await admin
+      .from("payments")
+      .insert({
+        organization_id: organizationId,
+        subscription_id: sub?.id ?? null,
+        plan_slug: plan.slug,
+        billing_cycle: billingCycle,
+        provider: "razorpay",
+        razorpay_order_id: order.id,
+        currency: order.currency,
+        subtotal_paise: gst.subtotalPaise,
+        tax_paise: gst.taxPaise,
+        amount_paise: gst.totalPaise,
+        status: "created",
+        metadata: {
+          cgst_paise: gst.cgstPaise,
+          sgst_paise: gst.sgstPaise,
+          igst_paise: gst.igstPaise,
+          gst_rate_percent: gst.gstRatePercent,
+        },
+      })
+      .select("id")
+      .single();
+
+    if (payErr) {
+      return NextResponse.json({ error: payErr.message }, { status: 500 });
+    }
+
+    await recordAuditLog({
+      actorUserId: user.id,
+      organizationId,
+      action: "billing.order_created",
+      resourceType: "payment",
+      resourceId: paymentRow.id,
+      metadata: {
+        razorpay_order_id: order.id,
+        plan_slug: plan.slug,
+        billing_cycle: billingCycle,
+        amount_paise: gst.totalPaise,
+      },
+      ipAddress: ip,
+    });
+
+    return NextResponse.json({
+      orderId: order.id,
+      amountPaise: order.amount,
+      currency: order.currency,
+      keyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID,
+      planName: plan.name,
+      organizationName: org.name,
+      gst,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Order creation failed" },
+      { status: 500 }
+    );
+  }
+}

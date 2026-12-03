@@ -17,10 +17,15 @@ export function generateMetadata(): Metadata {
   const { appName, tagline } = getAppConfig();
   return {
     title: {
-      default: `${appName} — Fast Billing & POS Platform`,
+      default: `${appName} — Restaurant Billing & Multi-Outlet POS Platform`,
       template: `%s | ${appName}`,
     },
     description: tagline,
+    manifest: "/manifest.webmanifest",
+    icons: {
+      icon: "/icon.svg",
+      apple: "/icon.svg",
+    },
   };
 }
 

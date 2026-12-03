@@ -6,7 +6,7 @@ export function Navbar() {
   const { appName } = getAppConfig();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <Link
           href="/"
@@ -20,16 +20,25 @@ export function Navbar() {
 
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex"
+          className="hidden items-center gap-6 text-sm font-medium text-slate-600 lg:flex"
         >
-          <Link href="/#features" className="transition hover:text-slate-900">
+          <Link href="/features" className="transition hover:text-slate-900">
             Features
           </Link>
-          <Link href="/#pricing" className="transition hover:text-slate-900">
+          <Link href="/pricing" className="transition hover:text-slate-900">
             Pricing
           </Link>
-          <Link href="/#faq" className="transition hover:text-slate-900">
+          <Link href="/download" className="transition hover:text-slate-900">
+            Install PWA
+          </Link>
+          <Link href="/faq" className="transition hover:text-slate-900">
             FAQ
+          </Link>
+          <Link href="/about" className="transition hover:text-slate-900">
+            About
+          </Link>
+          <Link href="/contact" className="transition hover:text-slate-900">
+            Contact
           </Link>
         </nav>
 
@@ -44,7 +53,7 @@ export function Navbar() {
             href="/signup"
             className="inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-600 px-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 sm:px-4"
           >
-            Start free trial
+            Start 60-Day Trial
           </Link>
         </div>
       </div>

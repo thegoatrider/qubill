@@ -1,106 +1,71 @@
-# billing-platform
+# billing-platform — Commercial Restaurant Billing SaaS Platform
 
-Foundation of our multi-tenant billing-software platform built with **Next.js (App Router) + TypeScript + Tailwind CSS + Supabase (`ap-south-1`)**. Mobile-first, fast, and strictly env-var configured (zero hardcoded secrets).
+Complete commercial SaaS website, centralized platform backend, customer management portal, licensing & payment APIs, and role-protected administration console built with **Next.js 16 (App Router) + TypeScript + Tailwind CSS + Supabase + Razorpay + Ed25519 Licensing**.
 
-## What's Included
+Designed for **one shared Supabase Auth identity, one multi-tenant Postgres database, and thousands of independent restaurant organizations** alongside the existing restaurant billing web application (`app.ourdomain.com`).
 
-1. **Marketing Landing Page (`/`)**
-   - Configurable product name, tagline, support email, and WhatsApp link via environment variables.
-   - Mobile-first hero with **"Start 2-month free trial"** CTA and **WhatsApp** CTA (inline + floating).
-   - Feature overview grid & accessible `<details>` FAQ accordion.
-   - **Pricing section** with **Monthly / Quarterly / Annual** toggle driven by the Supabase `public.plans` table (placeholder INR prices).
-   - Legal stub pages: [`/terms`](/terms), [`/privacy`](/privacy), [`/refund-policy`](/refund-policy).
-2. **Auth & Automatic Onboarding (`/signup`, `/login`)**
-   - Email OTP verification + password signup (`signUp` → 6-digit `verifyOtp`).
-   - Email + password login with inline unverified-OTP recovery.
-   - Atomic Postgres trigger (`on_auth_user_created`) automatically provisions:
-     - `organizations` (owner record)
-     - `organization_members` (`owner` role)
-     - `outlets` (primary outlet `OUT-001`)
-     - `trials` (`status = 'active'`, `trial_ends_at = now() + interval '60 days'`)
-3. **Owner Dashboard (`/dashboard`)**
-   - Protected via Next.js proxy session refresh (`src/proxy.ts`) + server-side `auth.getUser()` check.
-   - Shows **trial status & days left** (progress bar, start/end dates, selected plan).
-   - Shows **outlet details** with inline RLS-protected editing.
-   - Shows placeholder **"Download / install POS"** card.
-4. **Row-Level Security & Negative Tests**
-   - RLS enabled on `plans`, `organizations`, `organization_members`, `outlets`, and `trials`.
-   - Automated negative test suite (`tests/rls.test.ts`) proving cross-org reads, updates, inserts, trial tampering, and unauthenticated tenant reads are all blocked.
+---
 
-## Defaults Chosen
+## Architecture & Key Documents
 
-| Area | Default | Where to Change |
-| --- | --- | --- |
-| Product name | `CounterOS` | `NEXT_PUBLIC_APP_NAME` |
-| Region | `ap-south-1` (AWS Mumbai) | Supabase project creation |
-| Currency & placeholder pricing | INR (`₹499`, `₹999`, `₹1,999`/mo; 10% quarterly / 20% annual discount) | `public.plans` table (`supabase/seed.sql`) |
-| Trial length | 60 days (`now() + interval '60 days'`) | `supabase/migrations/20261203000001_initial_schema.sql` |
-| WhatsApp number | Placeholder `919999999999` | `NEXT_PUBLIC_WHATSAPP_NUMBER` |
-| Email verification | Supabase built-in Email OTP (`{{ .Token }}`) | Supabase Auth → Email Templates → Confirm signup |
-| Test runner | Node 24 native `node --test` (zero extra bundler overhead) | `package.json` |
+- [Phase 1 Audit & Architecture](./docs/AUDIT_AND_ARCHITECTURE.md)
+- [Billing App Shared-Auth & Licensing Integration Contract](./docs/BILLING_APP_INTEGRATION_CONTRACT.md)
+- [Local-First & Cloud Synchronization Roadmap (Stages A–D)](./docs/OFFLINE_SYNC_ROADMAP.md)
+- [Production Launch & Acceptance Checklist](./docs/PRODUCTION_LAUNCH_CHECKLIST.md)
 
-## Out of Scope (Intentionally Skipped)
+---
 
-- Payments & subscription checkout
-- Licensing & desktop/mobile installer binaries
-- Internal admin console
-- Custom transactional email infrastructure (relies on Supabase Auth's built-in email OTP)
+## Implemented Platform Modules
 
-## Local Setup
+1. **Commercial Marketing Website & PWA Hub**
+   - Pages: `/` (Hero, interactive Product Walkthrough, Features, DB-driven Pricing, FAQ, CTA), `/features`, `/pricing`, `/download` (Installable PWA instructions + live `app_versions`), `/about`, `/contact` (DB-backed contact form), `/faq`, `/terms`, `/privacy`, `/refund-policy`.
+   - Configurable branding, company details, WhatsApp CTA, and domains via environment variables.
+2. **Centralized Supabase Authentication**
+   - `/signup` (Full name, Email, Phone, Password, Confirm Password, Restaurant & Primary Outlet + Email OTP / confirmation link verification + retry-safe `public.provision_owner_workspace()` RPC).
+   - `/login`, `/forgot-password`, `/reset-password`, `/auth/callback`, `/auth/signout`, `src/proxy.ts` SSR cookie session refresh.
+   - `GET /api/billing-app/bootstrap` shared-auth bootstrap endpoint for `app.ourdomain.com`.
+3. **Multi-Tenant Database & Non-Destructive Migrations**
+   - `supabase/migrations/20261203000001_initial_schema.sql`
+   - `supabase/migrations/20261203000002_saas_platform_foundation.sql`
+   - Tables: `profiles`, `organizations`, `organization_members`, `outlets`, `plans`, `subscriptions`, `trials`, `payments`, `webhook_events`, `invoices`, `devices`, `licenses`, `license_activations`, `app_versions`, `support_tickets`, `email_notifications`, `audit_logs`.
+   - Strictly additive (`CREATE TABLE IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS`) with database-enforced Row-Level Security on every table.
+4. **60-Day Free Trial & Multi-Page Customer Dashboard (`/dashboard/*`)**
+   - `/dashboard` (Overview with real outlet & device counts, server-timestamped trial countdown)
+   - `/dashboard/subscription` (Monthly/Quarterly/Annual plans, Razorpay Checkout, payment history, GST invoices, cancellation)
+   - `/dashboard/outlets` (List, add within plan quota, edit, activate/deactivate outlets)
+   - `/dashboard/devices` (Activate devices, issue Ed25519 signed licenses, revoke devices)
+   - `/dashboard/software` (Launch billing app, PWA install guide, live changelog)
+   - `/dashboard/account` (Profile, password change, session control)
+   - `/dashboard/support` (WhatsApp CTA + live support ticket submission & history)
+5. **Razorpay Payments & GST Invoicing**
+   - `POST /api/billing/create-order`, `POST /api/billing/verify-payment`, `POST /api/billing/cancel`, `POST /api/webhooks/razorpay` (timing-safe HMAC-SHA256 verification + `webhook_events` duplicate protection + configurable CGST/SGST/IGST invoices).
+6. **Asymmetric Ed25519 Software Licensing & Device APIs**
+   - `GET /api/licensing/public-key`, `POST /api/devices/activate`, `POST /api/devices/[id]/revoke`, `POST /api/licensing/verify`.
+   - Private key stays strictly server-side; `allow_data_export: true` is permanently enforced.
+7. **Platform Admin Console (`/admin`) & Transactional Emails**
+   - Server-verified `profiles.is_platform_admin` protection (`403` for non-admins).
+   - Customer search, trial extension, complimentary access, suspend/reactivate, device revocation, pricing editor, app version publisher, support ticket queue, and audit log viewer.
+   - Resend email integration (`src/lib/email.ts`) with `email_notifications.dedupe_key` deduplication + `POST /api/cron/trial-reminders` (Day 1, Day 30, Day 50, Day 58, Expiry).
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Copy `.env.example` to `.env.local` and fill in your Supabase project values:
-   ```bash
-   cp .env.example .env.local
-   ```
-3. Run locally:
-   ```bash
-   npm run dev
-   ```
+---
 
-## Supabase Project Setup (`ap-south-1`)
-
-1. Create a **new** Supabase project in region **`ap-south-1` (South Asia / Mumbai)**.
-2. Apply the migration in `supabase/migrations/20261203000001_initial_schema.sql` (this creates all tables, RLS policies, helper functions, the `on_auth_user_created` trigger, and idempotently seeds placeholder `plans`).
-3. Configure **Authentication → Email Templates → Confirm signup** to include the OTP token:
-   ```html
-   <h2>Confirm your signup</h2>
-   <p>Enter this 6-digit verification code to activate your 60-day trial:</p>
-   <p style="font-size: 24px; font-weight: bold; letter-spacing: 4px;">{{ .Token }}</p>
-   ```
-4. Add your preview/production URLs under **Authentication → URL Configuration → Redirect URLs** (e.g. `https://<your-preview>/auth/callback`).
-
-## Environment Variables
-
-See [`.env.example`](./.env.example). Never commit `.env` or `.env.local`.
-
-- `NEXT_PUBLIC_APP_NAME` — Configurable product name shown across marketing, legal, auth, and dashboard views.
-- `NEXT_PUBLIC_APP_TAGLINE` — Hero subtitle.
-- `NEXT_PUBLIC_SUPPORT_EMAIL` — Displayed in footer and legal pages.
-- `NEXT_PUBLIC_WHATSAPP_NUMBER` — Digits-only E.164 phone number for WhatsApp CTA links.
-- `NEXT_PUBLIC_WHATSAPP_MESSAGE` — Prefilled WhatsApp message.
-- `NEXT_PUBLIC_SUPABASE_URL` — Supabase project URL.
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase publishable/anon key.
-- `SUPABASE_SERVICE_ROLE_KEY` — Server/test-only key used exclusively by `npm run test:rls` to create and tear down ephemeral test tenants. Never expose to the browser.
-
-## Verification Commands
+## Local Development & Verification
 
 ```bash
-# TypeScript check
+npm install
+cp .env.example .env.local
+
+# Generate Ed25519 signing keypair for licensing env vars
+npm run licensing:keygen
+
+# TypeScript, ESLint, offline unit/security/crypto tests, and production build
 npm run typecheck
-
-# ESLint
 npm run lint
-
-# Production build
+npm test
 npm run build
 
-# Unit tests (offline)
-npm test
-
-# Live Supabase RLS negative test suite (requires .env.local with Supabase keys)
+# Live multi-tenant Supabase RLS negative test suite (requires .env.local with Supabase keys)
 npm run test:rls
 ```
+
+See [`.env.example`](./.env.example) and [`docs/PRODUCTION_LAUNCH_CHECKLIST.md`](./docs/PRODUCTION_LAUNCH_CHECKLIST.md) for all environment variables and manual configuration steps (shared Supabase project binding, Razorpay keys/webhook, Resend sender domain, and initial admin promotion).

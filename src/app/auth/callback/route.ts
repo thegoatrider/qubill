@@ -16,6 +16,9 @@ export async function GET(request: Request) {
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      if (safeNext !== "/reset-password") {
+        await supabase.rpc("provision_owner_workspace");
+      }
       return NextResponse.redirect(`${origin}${safeNext}`);
     }
   }
@@ -26,6 +29,9 @@ export async function GET(request: Request) {
       type,
     });
     if (!error) {
+      if (type !== "recovery" && safeNext !== "/reset-password") {
+        await supabase.rpc("provision_owner_workspace");
+      }
       return NextResponse.redirect(`${origin}${safeNext}`);
     }
   }

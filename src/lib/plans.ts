@@ -12,8 +12,12 @@ export const FALLBACK_PLANS: Plan[] = [
     monthly_price: 499,
     quarterly_price: 1347,
     annual_price: 4788,
+    max_outlets: 1,
+    max_devices: 2,
+    trial_days: 60,
+    gst_rate_percent: 18,
     features: [
-      "1 outlet & 2 staff logins",
+      "1 outlet & 2 counter devices",
       "Unlimited GST & non-GST invoices",
       "Thermal & WhatsApp receipt sharing",
       "Daily sales & tax summary",
@@ -26,16 +30,20 @@ export const FALLBACK_PLANS: Plan[] = [
     id: "fallback-growth",
     slug: "growth",
     name: "Growth",
-    tagline: "Built for busy retail stores, cafes, and QSR outlets.",
+    tagline: "Built for busy restaurants, cafes, and QSR outlets.",
     currency: "INR",
     monthly_price: 999,
     quarterly_price: 2697,
     annual_price: 9588,
+    max_outlets: 3,
+    max_devices: 6,
+    trial_days: 60,
+    gst_rate_percent: 18,
     features: [
-      "Up to 3 outlets & 10 staff logins",
-      "Fast barcode & touch POS billing",
-      "Low-stock alerts & inventory sync",
-      "Offline-ready desktop & mobile app",
+      "Up to 3 outlets & 6 counter devices",
+      "Fast KOT, dine-in, and takeaway POS billing",
+      "Low-stock alerts & inventory tracking",
+      "Installable PWA for tablets, phones & desktops",
       "Priority WhatsApp support",
     ],
     is_popular: true,
@@ -46,16 +54,20 @@ export const FALLBACK_PLANS: Plan[] = [
     id: "fallback-business",
     slug: "business",
     name: "Business",
-    tagline: "For multi-outlet chains needing centralized visibility.",
+    tagline: "For multi-outlet restaurant groups needing central control.",
     currency: "INR",
     monthly_price: 1999,
     quarterly_price: 5397,
     annual_price: 19188,
+    max_outlets: 25,
+    max_devices: 50,
+    trial_days: 60,
+    gst_rate_percent: 18,
     features: [
-      "Unlimited outlets & role-based staff",
-      "Consolidated multi-outlet reports",
-      "Custom invoice branding & templates",
-      "Dedicated onboarding assistance",
+      "Up to 25 outlets & 50 counter devices",
+      "Role-based staff permissions across outlets",
+      "Consolidated multi-outlet sales analytics",
+      "Custom GST invoice branding & dedicated onboarding",
     ],
     is_popular: false,
     is_active: true,
@@ -83,7 +95,7 @@ export async function getActivePlans(): Promise<PlansResult> {
     const { data, error } = await supabase
       .from("plans")
       .select(
-        "id, slug, name, tagline, currency, monthly_price, quarterly_price, annual_price, features, is_popular, is_active, sort_order"
+        "id, slug, name, tagline, currency, monthly_price, quarterly_price, annual_price, max_outlets, max_devices, trial_days, gst_rate_percent, features, is_popular, is_active, sort_order"
       )
       .eq("is_active", true)
       .order("sort_order", { ascending: true });

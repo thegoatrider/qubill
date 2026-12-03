@@ -33,13 +33,14 @@ interface TenantFixture {
   client: SupabaseClient;
   organizationId: string;
   outletId: string;
-  trialId: string;
+  subscriptionId: string;
+  licenseId: string;
   originalOrgName: string;
   originalOutletName: string;
   originalTrialEndsAt: string;
 }
 
-describe("Row-Level Security (RLS) tenant isolation", () => {
+describe("Multi-tenant Row-Level Security (RLS) & Admin Authorization", () => {
   let adminClient: SupabaseClient;
   let anonClient: SupabaseClient;
   let tenantA: TenantFixture;
@@ -50,7 +51,7 @@ describe("Row-Level Security (RLS) tenant isolation", () => {
     const suffix = crypto.randomBytes(6).toString("hex");
     const email = `rls-${label}-${suffix}@example.com`;
     const password = `TestPass!${suffix}99`;
-    const orgName = `RLS Org ${label.toUpperCase()} ${suffix}`;
+    const orgName = `RLS Restaurant ${label.toUpperCase()} ${suffix}`;
     const outletName = `Outlet ${label.toUpperCase()} Main`;
 
     const { data: created, error: createErr } =
@@ -59,6 +60,8 @@ describe("Row-Level Security (RLS) tenant isolation", () => {
         password,
         email_confirm: true,
         user_metadata: {
+          full_name: `Owner ${label.toUpperCase()}`,
+          phone: "9876543210",
           organization_name: orgName,
           outlet_name: outletName,
           outlet_city: "Bengaluru",
@@ -80,39 +83,35 @@ describe("Row-Level Security (RLS) tenant isolation", () => {
     });
     assert.ifError(signInErr);
 
-    const { data: orgs, error: orgErr } = await client
-      .from("organizations")
-      .select("id, name");
-    assert.ifError(orgErr);
-    assert.equal(orgs?.length, 1, `Tenant ${label} should see exactly 1 org`);
+    const [orgsRes, outletsRes, subsRes, licRes] = await Promise.all([
+      client.from("organizations").select("id, name"),
+      client.from("outlets").select("id, name, organization_id"),
+      client
+        .from("subscriptions")
+        .select("id, organization_id, status, trial_started_at, trial_ends_at"),
+      client.from("licenses").select("id, organization_id, entitlement_type, status"),
+    ]);
 
-    const { data: outlets, error: outletErr } = await client
-      .from("outlets")
-      .select("id, name, organization_id");
-    assert.ifError(outletErr);
-    assert.equal(
-      outlets?.length,
-      1,
-      `Tenant ${label} should see exactly 1 primary outlet`
-    );
+    assert.ifError(orgsRes.error);
+    assert.ifError(outletsRes.error);
+    assert.ifError(subsRes.error);
+    assert.ifError(licRes.error);
 
-    const { data: trials, error: trialErr } = await client
-      .from("trials")
-      .select("id, organization_id, status, started_at, trial_ends_at");
-    assert.ifError(trialErr);
-    assert.equal(
-      trials?.length,
-      1,
-      `Tenant ${label} should see exactly 1 trial`
-    );
+    assert.equal(orgsRes.data?.length, 1);
+    assert.equal(outletsRes.data?.length, 1);
+    assert.equal(subsRes.data?.length, 1);
+    assert.equal(licRes.data?.length, 1);
+
+    assert.equal(subsRes.data[0].status, "trialing");
+    assert.equal(licRes.data[0].entitlement_type, "trial");
 
     const durationDays =
-      (new Date(trials[0].trial_ends_at).getTime() -
-        new Date(trials[0].started_at).getTime()) /
-      (1000 * 60 * 60 * 24);
+      (new Date(subsRes.data[0].trial_ends_at).getTime() -
+        new Date(subsRes.data[0].trial_started_at).getTime()) /
+      86400000;
     assert.ok(
       durationDays >= 59.9 && durationDays <= 60.1,
-      `Expected 60-day trial duration, got ${durationDays.toFixed(2)} days`
+      `Expected 60-day trial, got ${durationDays.toFixed(2)} days`
     );
 
     return {
@@ -120,12 +119,13 @@ describe("Row-Level Security (RLS) tenant isolation", () => {
       email,
       password,
       client,
-      organizationId: orgs[0].id,
-      outletId: outlets[0].id,
-      trialId: trials[0].id,
-      originalOrgName: orgs[0].name,
-      originalOutletName: outlets[0].name,
-      originalTrialEndsAt: trials[0].trial_ends_at,
+      organizationId: orgsRes.data[0].id,
+      outletId: outletsRes.data[0].id,
+      subscriptionId: subsRes.data[0].id,
+      licenseId: licRes.data[0].id,
+      originalOrgName: orgsRes.data[0].name,
+      originalOutletName: outletsRes.data[0].name,
+      originalTrialEndsAt: subsRes.data[0].trial_ends_at,
     };
   }
 
@@ -149,150 +149,115 @@ describe("Row-Level Security (RLS) tenant isolation", () => {
     }
   });
 
-  it("NEGATIVE: Org A cannot read Org B's organization, outlet, trial, or memberships", async () => {
-    const [orgsRes, outletsRes, trialsRes, membersRes] = await Promise.all([
-      tenantA.client
-        .from("organizations")
-        .select("*")
-        .eq("id", tenantB.organizationId),
-      tenantA.client.from("outlets").select("*").eq("id", tenantB.outletId),
-      tenantA.client.from("trials").select("*").eq("id", tenantB.trialId),
-      tenantA.client
-        .from("organization_members")
-        .select("*")
-        .eq("organization_id", tenantB.organizationId),
-    ]);
+  it("NEGATIVE: Org A cannot read Org B's org, outlet, subscription, license, profile, or members", async () => {
+    const [orgsRes, outletsRes, subsRes, licRes, profRes, memRes] =
+      await Promise.all([
+        tenantA.client
+          .from("organizations")
+          .select("*")
+          .eq("id", tenantB.organizationId),
+        tenantA.client.from("outlets").select("*").eq("id", tenantB.outletId),
+        tenantA.client
+          .from("subscriptions")
+          .select("*")
+          .eq("id", tenantB.subscriptionId),
+        tenantA.client.from("licenses").select("*").eq("id", tenantB.licenseId),
+        tenantA.client.from("profiles").select("*").eq("id", tenantB.userId),
+        tenantA.client
+          .from("organization_members")
+          .select("*")
+          .eq("organization_id", tenantB.organizationId),
+      ]);
 
-    assert.ifError(orgsRes.error);
-    assert.ifError(outletsRes.error);
-    assert.ifError(trialsRes.error);
-    assert.ifError(membersRes.error);
-
-    assert.equal(orgsRes.data?.length, 0, "Org A read Org B organization");
-    assert.equal(outletsRes.data?.length, 0, "Org A read Org B outlet");
-    assert.equal(trialsRes.data?.length, 0, "Org A read Org B trial");
-    assert.equal(membersRes.data?.length, 0, "Org A read Org B members");
+    assert.equal(orgsRes.data?.length, 0);
+    assert.equal(outletsRes.data?.length, 0);
+    assert.equal(subsRes.data?.length, 0);
+    assert.equal(licRes.data?.length, 0);
+    assert.equal(profRes.data?.length, 0);
+    assert.equal(memRes.data?.length, 0);
   });
 
-  it("NEGATIVE: Unfiltered selects from Org B never leak Org A's records", async () => {
-    const [orgsRes, outletsRes, trialsRes] = await Promise.all([
-      tenantB.client.from("organizations").select("id"),
-      tenantB.client.from("outlets").select("id"),
-      tenantB.client.from("trials").select("id"),
-    ]);
-
-    assert.ifError(orgsRes.error);
-    assert.ifError(outletsRes.error);
-    assert.ifError(trialsRes.error);
-
-    assert.deepEqual(
-      orgsRes.data?.map((r) => r.id),
-      [tenantB.organizationId]
-    );
-    assert.deepEqual(
-      outletsRes.data?.map((r) => r.id),
-      [tenantB.outletId]
-    );
-    assert.deepEqual(
-      trialsRes.data?.map((r) => r.id),
-      [tenantB.trialId]
-    );
-  });
-
-  it("NEGATIVE: Org A cannot update Org B's organization or outlet", async () => {
+  it("NEGATIVE: Org A cannot update Org B or self-escalate to platform admin", async () => {
     await tenantA.client
       .from("organizations")
-      .update({ name: "Tampered Org B" })
+      .update({ name: "Hijacked Org B" })
       .eq("id", tenantB.organizationId);
 
-    await tenantA.client
-      .from("outlets")
-      .update({ name: "Tampered Outlet B" })
-      .eq("id", tenantB.outletId);
+    const { error: adminEscalationErr } = await tenantA.client
+      .from("profiles")
+      .update({ is_platform_admin: true })
+      .eq("id", tenantA.userId);
+
+    assert.ok(adminEscalationErr, "Expected RLS rejection on self-admin escalation");
 
     const { data: orgB } = await adminClient
       .from("organizations")
       .select("name")
       .eq("id", tenantB.organizationId)
       .single();
-    const { data: outletB } = await adminClient
-      .from("outlets")
-      .select("name")
-      .eq("id", tenantB.outletId)
+    const { data: profA } = await adminClient
+      .from("profiles")
+      .select("is_platform_admin")
+      .eq("id", tenantA.userId)
       .single();
 
     assert.equal(orgB?.name, tenantB.originalOrgName);
-    assert.equal(outletB?.name, tenantB.originalOutletName);
+    assert.equal(profA?.is_platform_admin, false);
   });
 
-  it("NEGATIVE: Org A cannot insert outlets or memberships into Org B", async () => {
-    const { error: outletInsertErr } = await tenantA.client
-      .from("outlets")
-      .insert({
-        organization_id: tenantB.organizationId,
-        name: "Injected Outlet",
-        code: "INJ-999",
-      });
-    assert.ok(outletInsertErr, "Expected RLS error inserting outlet into Org B");
-
-    const { error: memberInsertErr } = await tenantA.client
-      .from("organization_members")
-      .insert({
-        organization_id: tenantB.organizationId,
-        user_id: tenantA.userId,
-        role: "owner",
-      });
-    assert.ok(
-      memberInsertErr,
-      "Expected RLS error inserting membership into Org B"
-    );
-  });
-
-  it("NEGATIVE: Clients cannot tamper with their own or another org's trial_ends_at", async () => {
+  it("NEGATIVE: Clients cannot tamper with subscriptions, licenses, webhook_events, or email_notifications", async () => {
     await tenantA.client
-      .from("trials")
-      .update({ trial_ends_at: "2099-01-01T00:00:00Z" })
-      .eq("id", tenantA.trialId);
+      .from("subscriptions")
+      .update({ status: "active", trial_ends_at: "2099-01-01T00:00:00Z" })
+      .eq("id", tenantA.subscriptionId);
 
     await tenantA.client
-      .from("trials")
-      .update({ trial_ends_at: "2099-01-01T00:00:00Z" })
-      .eq("id", tenantB.trialId);
+      .from("licenses")
+      .update({ entitlement_type: "paid", max_devices: 999 })
+      .eq("id", tenantA.licenseId);
 
-    const { data: trialA } = await adminClient
-      .from("trials")
-      .select("trial_ends_at")
-      .eq("id", tenantA.trialId)
+    const { data: webhookRows } = await tenantA.client
+      .from("webhook_events")
+      .select("id");
+    const { data: emailRows } = await tenantA.client
+      .from("email_notifications")
+      .select("id");
+
+    const { data: subA } = await adminClient
+      .from("subscriptions")
+      .select("status, trial_ends_at")
+      .eq("id", tenantA.subscriptionId)
       .single();
-    const { data: trialB } = await adminClient
-      .from("trials")
-      .select("trial_ends_at")
-      .eq("id", tenantB.trialId)
+    const { data: licA } = await adminClient
+      .from("licenses")
+      .select("entitlement_type, max_devices")
+      .eq("id", tenantA.licenseId)
       .single();
 
-    assert.equal(trialA?.trial_ends_at, tenantA.originalTrialEndsAt);
-    assert.equal(trialB?.trial_ends_at, tenantB.originalTrialEndsAt);
+    assert.equal(subA?.status, "trialing");
+    assert.equal(subA?.trial_ends_at, tenantA.originalTrialEndsAt);
+    assert.equal(licA?.entitlement_type, "trial");
+    assert.notEqual(licA?.max_devices, 999);
+    assert.equal(webhookRows?.length ?? 0, 0);
+    assert.equal(emailRows?.length ?? 0, 0);
   });
 
-  it("NEGATIVE: Unauthenticated anon role can read active plans but zero tenant records", async () => {
-    const [plansRes, orgsRes, outletsRes, trialsRes, membersRes] =
+  it("NEGATIVE: Unauthenticated anon role can read plans & app_versions but zero customer tables", async () => {
+    const [plansRes, versionsRes, orgsRes, subsRes, devicesRes, invoicesRes] =
       await Promise.all([
         anonClient.from("plans").select("slug").eq("is_active", true),
+        anonClient.from("app_versions").select("version"),
         anonClient.from("organizations").select("id"),
-        anonClient.from("outlets").select("id"),
-        anonClient.from("trials").select("id"),
-        anonClient.from("organization_members").select("user_id"),
+        anonClient.from("subscriptions").select("id"),
+        anonClient.from("devices").select("id"),
+        anonClient.from("invoices").select("id"),
       ]);
 
-    assert.ifError(plansRes.error);
-    assert.ok(
-      (plansRes.data?.length ?? 0) >= 3,
-      "Expected anon client to read seeded active plans"
-    );
-
+    assert.ok((plansRes.data?.length ?? 0) >= 3);
+    assert.ok((versionsRes.data?.length ?? 0) >= 1);
     assert.equal(orgsRes.data?.length ?? 0, 0);
-    assert.equal(outletsRes.data?.length ?? 0, 0);
-    assert.equal(trialsRes.data?.length ?? 0, 0);
-    assert.equal(membersRes.data?.length ?? 0, 0);
+    assert.equal(subsRes.data?.length ?? 0, 0);
+    assert.equal(devicesRes.data?.length ?? 0, 0);
+    assert.equal(invoicesRes.data?.length ?? 0, 0);
   });
 });

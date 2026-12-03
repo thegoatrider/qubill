@@ -141,7 +141,7 @@ export function PricingSection({ plans }: PricingSectionProps) {
                       : "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
                   }`}
                 >
-                  Start 2-month free trial
+                  Start 60-Day Free Trial
                 </Link>
               </article>
             );
