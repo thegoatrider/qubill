@@ -26,7 +26,7 @@ export default function ContactPage() {
               Talk to the {appName} onboarding team
             </h1>
             <p className="text-sm leading-relaxed text-slate-600">
-              Questions about the 60-day trial, multi-outlet migration, thermal
+              Questions about plans, multi-outlet migration, thermal
               printers, or GST invoicing? Reach out directly on WhatsApp or
               submit a ticket.
             </p>

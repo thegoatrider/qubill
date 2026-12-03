@@ -36,7 +36,7 @@ export function getAppConfig(): AppConfig {
     ).replace(/\D/g, ""),
     whatsappMessage:
       process.env.NEXT_PUBLIC_WHATSAPP_MESSAGE?.trim() ||
-      "Hi! I would like to know more about the 60-day free trial for restaurant billing.",
+      "Hi! I would like to know more about Qubill for my restaurant.",
     gstRatePercent: Number.isFinite(gstRaw) && gstRaw >= 0 ? gstRaw : 18,
     sellerGstin: process.env.SELLER_GSTIN?.trim() || "",
     sellerStateCode: process.env.SELLER_STATE_CODE?.trim() || "29",

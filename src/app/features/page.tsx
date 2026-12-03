@@ -109,7 +109,7 @@ export default function FeaturesPage() {
                   href="/signup"
                   className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700"
                 >
-                  <span>Start 60-Day Free Trial</span>
+                  <span>Get Started</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <WhatsAppButton label="Contact on WhatsApp" />

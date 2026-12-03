@@ -102,15 +102,15 @@ export default async function DownloadPage() {
               Don&apos;t have an account yet?
             </h2>
             <p className="text-sm text-slate-600">
-              Register first to get your organization, primary outlet, and
-              60-day free trial before signing into the billing app.
+              Register first to create your organization and primary outlet
+              before signing into the billing app with the same credentials.
             </p>
           </div>
           <Link
             href="/signup"
             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700"
           >
-            <span>Start 60-Day Free Trial</span>
+            <span>Create Account</span>
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>

@@ -55,10 +55,10 @@ export async function POST(request: Request) {
         to: user.email,
         templateKey: "welcome",
         dedupeKey: `welcome:${user.id}`,
-        subject: `Welcome to ${appName} — your 60-day free trial is active`,
+        subject: `Welcome to ${appName} — your restaurant workspace is ready`,
         html: renderEmailLayout({
           heading: `Welcome to ${appName}!`,
-          bodyHtml: `<p>Your restaurant organization, primary outlet, and <strong>60-day free trial</strong> are now active.</p><p>Sign in to the billing web app using the exact same email and password you registered with on our website.</p>`,
+          bodyHtml: `<p>Your restaurant organization and primary outlet are ready.</p><p>Sign in to the billing web app using the exact same email and password you registered with on our website.</p>`,
           ctaLabel: "Open Owner Dashboard",
           ctaUrl: `${siteUrl}/dashboard`,
         }),

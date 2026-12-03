@@ -5,7 +5,7 @@ import { SignupForm } from "@/components/auth/SignupForm";
 import { getAppConfig } from "@/lib/config";
 
 export const metadata: Metadata = {
-  title: "Start 2-Month Free Trial",
+  title: "Create Account",
 };
 
 interface SignupPageProps {

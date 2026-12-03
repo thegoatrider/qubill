@@ -275,7 +275,7 @@ export function LoginForm({ appName, nextPath }: LoginFormProps) {
           href="/signup"
           className="font-semibold text-emerald-700 hover:text-emerald-800"
         >
-          Start 2-month free trial
+          Create an account
         </Link>
       </p>
     </div>

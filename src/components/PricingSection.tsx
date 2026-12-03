@@ -30,11 +30,11 @@ export function PricingSection({ plans }: PricingSectionProps) {
             Simple, transparent pricing
           </p>
           <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-            Start with a 2-month free trial
+            Plans built for every restaurant size
           </h2>
           <p className="mt-3 text-base text-slate-600">
-            No credit card required. Pick a billing cycle below to preview
-            placeholder plans loaded directly from our catalog.
+            Switch between monthly, quarterly, and annual billing cycles to
+            compare plans for your outlets.
           </p>
 
           <div
@@ -141,7 +141,7 @@ export function PricingSection({ plans }: PricingSectionProps) {
                       : "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
                   }`}
                 >
-                  Start 60-Day Free Trial
+                  Choose {plan.name}
                 </Link>
               </article>
             );
@@ -149,8 +149,8 @@ export function PricingSection({ plans }: PricingSectionProps) {
         </div>
 
         <p className="mt-6 text-center text-xs text-slate-500">
-          All prices shown are placeholder figures excluding applicable taxes.
-          Every new account starts with a full 60-day free trial.
+          All prices shown exclude applicable GST. Upgrade, add outlets, or
+          switch billing cycles anytime from your Owner Dashboard.
         </p>
       </div>
     </section>

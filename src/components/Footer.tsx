@@ -78,7 +78,7 @@ export function Footer() {
             <ul className="mt-3 space-y-2 text-slate-600">
               <li>
                 <Link href="/signup" className="hover:text-slate-900">
-                  Start 60-Day Free Trial
+                  Create Account
                 </Link>
               </li>
               <li>

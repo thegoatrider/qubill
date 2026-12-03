@@ -11,15 +11,15 @@ export const metadata: Metadata = {
 
 const FAQ_GROUPS = [
   {
-    title: "60-Day Free Trial & Onboarding",
+    title: "Account Setup & Onboarding",
     items: [
       {
-        q: "Do I need a credit card to start the 60-day trial?",
-        a: "No. Sign up with your email, phone, and restaurant name, verify your email, and your 60-day trial activates automatically with zero payment details required.",
+        q: "How do I get started?",
+        a: "Sign up with your full name, email, phone, password, and restaurant name, verify your email, and your workspace is ready immediately.",
       },
       {
         q: "What is created automatically when I register?",
-        a: "Your owner profile, restaurant organization, primary outlet (OUT-001), 60-day trialing subscription, and trial software license entitlement are all provisioned atomically.",
+        a: "Your owner profile, restaurant organization, primary outlet (OUT-001), and workspace entitlement are all provisioned atomically.",
       },
     ],
   },

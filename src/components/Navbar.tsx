@@ -53,7 +53,7 @@ export function Navbar() {
             href="/signup"
             className="inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-600 px-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 sm:px-4"
           >
-            Start 60-Day Trial
+            Get Started
           </Link>
         </div>
       </div>

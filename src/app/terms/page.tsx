@@ -24,11 +24,11 @@ export default function TermsPage() {
 
       <section className="space-y-2">
         <h2 className="text-base font-semibold text-slate-900">
-          2. Free Trial Accounts
+          2. Subscriptions &amp; Billing
         </h2>
         <p>
-          New organizations receive a 60-day free trial to evaluate {appName}.
-          No payment details are collected during the trial period.
+          Access to {appName} plans is billed on a monthly, quarterly, or annual
+          cycle according to the plan selected in your Owner Dashboard.
         </p>
       </section>
 

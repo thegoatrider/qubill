@@ -112,7 +112,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
 
       setStep("otp");
       setInfo(
-        `We sent a verification code to ${email.trim().toLowerCase()}. Enter it below (or click the confirmation link in your email) to activate your 60-day trial.`
+        `We sent a verification code to ${email.trim().toLowerCase()}. Enter it below (or click the confirmation link in your email) to activate your account.`
       );
     } catch (err) {
       setError(
@@ -291,7 +291,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
       <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>60-day free trial · No card required</span>
+        <span>Unified Portal &amp; Billing App Account</span>
       </div>
 
       <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
@@ -299,7 +299,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
       </h1>
       <p className="mt-1.5 text-sm text-slate-600">
         One account unlocks your owner dashboard and the restaurant billing app
-        with a 60-day free trial.
+        using the exact same email and password.
       </p>
 
       {error ? (
@@ -488,7 +488,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
             </>
           ) : (
             <>
-              <span>Start 60-Day Free Trial</span>
+              <span>Create Account</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </>
           )}

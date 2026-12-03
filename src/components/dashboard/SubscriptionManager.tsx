@@ -367,8 +367,8 @@ export function SubscriptionManager({
           <h2 className="text-base font-bold text-slate-900">Payment History</h2>
           {payments.length === 0 ? (
             <p className="mt-3 text-sm text-slate-500">
-              No payments recorded yet. Your 60-day trial requires no upfront
-              payment.
+              No payments recorded yet. Choose a plan above to activate paid
+              billing via Razorpay.
             </p>
           ) : (
             <div className="mt-4 overflow-x-auto">

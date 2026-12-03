@@ -62,9 +62,9 @@ const MAIN_FEATURES = [
 
 const FAQS = [
   {
-    question: "What is included in the 60-day free trial?",
+    question: "How quickly can I set up my restaurant account?",
     answer:
-      "Every newly registered restaurant receives a full 60-day free trial with your organization, primary outlet, and trial license activated automatically. No credit card or Razorpay mandate is required upfront.",
+      "Under two minutes. Register with your email, phone, and restaurant name, verify your email, and your organization and primary outlet are created automatically.",
   },
   {
     question: "Do I need a separate login for the billing app?",
@@ -77,7 +77,7 @@ const FAQS = [
       "Our billing software is distributed as an installable Progressive Web App (PWA). Open it from Chrome, Edge, or Safari and tap Install / Add to Home Screen — no custom APK or installer files required.",
   },
   {
-    question: "What happens if my trial or subscription expires?",
+    question: "What happens if my subscription lapses?",
     answer:
       "You get a configurable grace period to renew without disrupting counter operations, and we never lock you out of exporting your historical invoices and GST reports.",
   },
@@ -103,7 +103,7 @@ export default async function LandingPage() {
             <div className="mx-auto max-w-3xl text-center">
               <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white px-3.5 py-1 text-xs font-semibold text-emerald-800 shadow-2xs">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <span>60-Day Free Trial · Unified Cloud POS · Hosted in India</span>
+                <span>Unified Cloud POS · GST-Ready · Hosted in India</span>
               </div>
 
               <h1 className="mt-6 text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.08]">
@@ -112,8 +112,9 @@ export default async function LandingPage() {
               </h1>
 
               <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
-                {tagline} Register once on {appName}, activate your 60-day
-                trial, and open the installable PWA on any counter device.
+                {tagline} Register once on {appName}, set up your outlets, and
+                open the installable PWA on any counter device using the same
+                login.
               </p>
 
               <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
@@ -121,19 +122,19 @@ export default async function LandingPage() {
                   href="/signup"
                   className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition hover:bg-emerald-700 sm:text-base"
                 >
-                  <span>Start 60-Day Free Trial</span>
+                  <span>Get Started</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <WhatsAppButton
                   label="Contact on WhatsApp"
-                  message={`Hi! I'd like a walkthrough of ${appName} and the 60-day free trial for my restaurant.`}
+                  message={`Hi! I'd like a walkthrough of ${appName} for my restaurant.`}
                 />
               </div>
 
               <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-medium text-slate-600 sm:text-sm">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  60 days free, no card required
+                  Single login for portal & billing app
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
@@ -263,15 +264,15 @@ export default async function LandingPage() {
               Launch {appName} in your restaurant today
             </h2>
             <p className="mt-3 max-w-xl text-sm text-slate-300 sm:text-base">
-              Create your organization, configure your first outlet, and run
-              free for 60 full days — no credit card required.
+              Create your organization, configure your first outlet, and start
+              billing on any counter device in minutes.
             </p>
             <div className="mt-7 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
               <Link
                 href="/signup"
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
               >
-                <span>Start 60-Day Free Trial</span>
+                <span>Get Started</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <WhatsAppButton
