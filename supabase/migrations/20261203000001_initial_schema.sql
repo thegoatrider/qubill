@@ -1,16 +1,20 @@
 -- Initial schema for billing-platform
 -- Region target: ap-south-1 (Mumbai)
 -- Tables: plans, organizations, organization_members, outlets, trials
--- Includes strict organization-scoped RLS and atomic owner onboarding trigger.
+-- Includes strict organization-scoped RLS (helpers isolated in non-exposed `private` schema)
+-- and atomic owner onboarding trigger.
 
-create extension if not exists pgcrypto;
+create schema if not exists private;
+revoke all on schema private from public;
+grant usage on schema private to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
--- Utility trigger function for updated_at
+-- Utility trigger function for updated_at (immutable search_path)
 -- ---------------------------------------------------------------------------
-create or replace function public.set_updated_at()
+create or replace function private.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.updated_at = now();
@@ -41,7 +45,7 @@ create table if not exists public.plans (
 drop trigger if exists trg_plans_updated_at on public.plans;
 create trigger trg_plans_updated_at
   before update on public.plans
-  for each row execute function public.set_updated_at();
+  for each row execute function private.set_updated_at();
 
 -- Seed placeholder plans idempotently
 insert into public.plans (
@@ -132,7 +136,7 @@ create index if not exists idx_organizations_owner_id
 drop trigger if exists trg_organizations_updated_at on public.organizations;
 create trigger trg_organizations_updated_at
   before update on public.organizations
-  for each row execute function public.set_updated_at();
+  for each row execute function private.set_updated_at();
 
 -- ---------------------------------------------------------------------------
 -- 3. Organization Members (RBAC foundation for org-scoped RLS)
@@ -171,7 +175,7 @@ create index if not exists idx_outlets_organization_id
 drop trigger if exists trg_outlets_updated_at on public.outlets;
 create trigger trg_outlets_updated_at
   before update on public.outlets
-  for each row execute function public.set_updated_at();
+  for each row execute function private.set_updated_at();
 
 -- ---------------------------------------------------------------------------
 -- 5. Trials (60-day trial created automatically at account signup)
@@ -188,56 +192,56 @@ create table if not exists public.trials (
   check (trial_ends_at > started_at)
 );
 
-create index if not exists idx_trials_organization_id
-  on public.trials(organization_id);
+create index if not exists idx_trials_plan_slug
+  on public.trials(plan_slug);
 
 drop trigger if exists trg_trials_updated_at on public.trials;
 create trigger trg_trials_updated_at
   before update on public.trials
-  for each row execute function public.set_updated_at();
+  for each row execute function private.set_updated_at();
 
 -- ---------------------------------------------------------------------------
--- Row-Level Security Helpers
+-- Row-Level Security Helpers (kept in non-exposed `private` schema)
 -- ---------------------------------------------------------------------------
-create or replace function public.is_org_member(p_org_id uuid)
+create or replace function private.is_org_member(p_org_id uuid)
 returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 as $$
-  select auth.uid() is not null and exists (
+  select (select auth.uid()) is not null and exists (
     select 1
     from public.organization_members
     where organization_id = p_org_id
-      and user_id = auth.uid()
+      and user_id = (select auth.uid())
   );
 $$;
 
-create or replace function public.is_org_owner(p_org_id uuid)
+create or replace function private.is_org_owner(p_org_id uuid)
 returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 as $$
-  select auth.uid() is not null and exists (
+  select (select auth.uid()) is not null and exists (
     select 1
     from public.organization_members
     where organization_id = p_org_id
-      and user_id = auth.uid()
+      and user_id = (select auth.uid())
       and role = 'owner'
   );
 $$;
 
-revoke all on function public.is_org_member(uuid) from public;
-grant execute on function public.is_org_member(uuid) to anon, authenticated;
+revoke all on function private.is_org_member(uuid) from public;
+grant execute on function private.is_org_member(uuid) to authenticated;
 
-revoke all on function public.is_org_owner(uuid) from public;
-grant execute on function public.is_org_owner(uuid) to anon, authenticated;
+revoke all on function private.is_org_owner(uuid) from public;
+grant execute on function private.is_org_owner(uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Enable Row-Level Security on ALL application tables
+-- Enable Row-Level Security on ALL exposed tables
 -- ---------------------------------------------------------------------------
 alter table public.plans enable row level security;
 alter table public.organizations enable row level security;
@@ -259,15 +263,15 @@ create policy organizations_select_member
   on public.organizations
   for select
   to authenticated
-  using (public.is_org_member(id));
+  using (private.is_org_member(id));
 
 drop policy if exists organizations_update_owner on public.organizations;
 create policy organizations_update_owner
   on public.organizations
   for update
   to authenticated
-  using (public.is_org_owner(id))
-  with check (public.is_org_owner(id));
+  using (private.is_org_owner(id))
+  with check (private.is_org_owner(id));
 
 -- Organization members: visible to members of the same org; managed server-side
 drop policy if exists organization_members_select_member on public.organization_members;
@@ -275,7 +279,7 @@ create policy organization_members_select_member
   on public.organization_members
   for select
   to authenticated
-  using (user_id = auth.uid() or public.is_org_member(organization_id));
+  using (user_id = (select auth.uid()) or private.is_org_member(organization_id));
 
 -- Outlets: scoped strictly to the member's organization
 drop policy if exists outlets_select_member on public.outlets;
@@ -283,29 +287,29 @@ create policy outlets_select_member
   on public.outlets
   for select
   to authenticated
-  using (public.is_org_member(organization_id));
+  using (private.is_org_member(organization_id));
 
 drop policy if exists outlets_insert_owner on public.outlets;
 create policy outlets_insert_owner
   on public.outlets
   for insert
   to authenticated
-  with check (public.is_org_owner(organization_id));
+  with check (private.is_org_owner(organization_id));
 
 drop policy if exists outlets_update_owner on public.outlets;
 create policy outlets_update_owner
   on public.outlets
   for update
   to authenticated
-  using (public.is_org_owner(organization_id))
-  with check (public.is_org_owner(organization_id));
+  using (private.is_org_owner(organization_id))
+  with check (private.is_org_owner(organization_id));
 
 drop policy if exists outlets_delete_owner on public.outlets;
 create policy outlets_delete_owner
   on public.outlets
   for delete
   to authenticated
-  using (public.is_org_owner(organization_id) and is_primary = false);
+  using (private.is_org_owner(organization_id) and is_primary = false);
 
 -- Trials: readable by members of the owning org; immutable from client roles
 drop policy if exists trials_select_member on public.trials;
@@ -313,17 +317,17 @@ create policy trials_select_member
   on public.trials
   for select
   to authenticated
-  using (public.is_org_member(organization_id));
+  using (private.is_org_member(organization_id));
 
 -- ---------------------------------------------------------------------------
 -- Atomic onboarding trigger: creates organization, owner membership, primary
 -- outlet, and 60-day trial whenever a new auth.users account is created.
 -- ---------------------------------------------------------------------------
-create or replace function public.handle_new_user()
+create or replace function private.handle_new_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_org_id uuid;
@@ -373,7 +377,9 @@ begin
 end;
 $$;
 
+revoke all on function private.handle_new_user() from public;
+
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
-  for each row execute function public.handle_new_user();
+  for each row execute function private.handle_new_user();
