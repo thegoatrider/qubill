@@ -1,38 +1,25 @@
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { getRequestUser } from "@/lib/auth-server";
-import { getAppConfig } from "@/lib/config";
+import { buildBillingCorsHeaders } from "@/lib/cors";
 import { evaluateEntitlement } from "@/lib/licensing";
 import { calculateTrialCountdown } from "@/lib/pricing";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import { createAdminClient } from "@/lib/supabase/admin";
-
-function corsHeaders(request: Request): Record<string, string> {
-  const origin = request.headers.get("origin");
-  const { billingAppUrl, siteUrl } = getAppConfig();
-  const allowed = [billingAppUrl, siteUrl];
-  const allowOrigin =
-    origin && allowed.includes(origin) ? origin : billingAppUrl;
-
-  return {
-    "Access-Control-Allow-Origin": allowOrigin,
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
-    Vary: "Origin",
-  };
-}
+import { createClient as createServerSupabase } from "@/lib/supabase/server";
 
 export async function OPTIONS(request: Request) {
-  return new NextResponse(null, { status: 204, headers: corsHeaders(request) });
+  return new NextResponse(null, {
+    status: 204,
+    headers: buildBillingCorsHeaders(request, "GET, OPTIONS"),
+  });
 }
 
 /**
- * Shared-authentication bootstrap endpoint for the existing restaurant billing
- * web application (app.ourdomain.com). Accepts a Supabase Auth Bearer token or
- * cookie session and returns authorized organizations, outlets, subscription,
- * and license entitlement.
+ * Shared-authentication bootstrap endpoint for `qubilling` (https://qubilling.vercel.app).
+ * Accepts `Authorization: Bearer <supabase_access_token>` (or SSR session cookies)
+ * and queries strictly through the caller's own RLS-enforced Supabase client.
  */
 export async function GET(request: Request) {
-  const headers = corsHeaders(request);
+  const headers = buildBillingCorsHeaders(request, "GET, OPTIONS");
   const ip = getClientIp(request);
   const rl = checkRateLimit(`bootstrap:${ip}`, 60, 60_000);
   if (!rl.allowed) {
@@ -42,70 +29,84 @@ export async function GET(request: Request) {
     );
   }
 
-  const user = await getRequestUser(request);
-  if (!user) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !anonKey) {
     return NextResponse.json(
-      { error: "Unauthorized" },
-      { status: 401, headers }
+      { error: "Supabase environment variables are not configured." },
+      { status: 503, headers }
     );
   }
 
   try {
-    const admin = createAdminClient();
+    const authHeader = request.headers.get("authorization");
+    let supabase;
+    let user = null;
 
-    const [{ data: profile }, { data: memberships }] = await Promise.all([
-      admin
+    if (authHeader?.toLowerCase().startsWith("bearer ")) {
+      const token = authHeader.slice(7).trim();
+      supabase = createSupabaseClient(url, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const { data } = await supabase.auth.getUser(token);
+      user = data.user ?? null;
+    } else {
+      supabase = await createServerSupabase();
+      const { data } = await supabase.auth.getUser();
+      user = data.user ?? null;
+    }
+
+    if (!user) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401, headers }
+      );
+    }
+
+    // All queries below run strictly under Postgres RLS for `auth.uid() = user.id`
+    const [
+      { data: profile },
+      { data: memberships },
+      { data: orgs },
+      { data: outlets },
+      { data: subs },
+      { data: licenses },
+    ] = await Promise.all([
+      supabase
         .from("profiles")
         .select("id, full_name, email, phone")
         .eq("id", user.id)
         .maybeSingle(),
-      admin
+      supabase
         .from("organization_members")
         .select("organization_id, role, status")
         .eq("user_id", user.id)
         .eq("status", "active"),
+      supabase
+        .from("organizations")
+        .select(
+          "id, owner_id, name, billing_email, phone, gstin, state_code, status, max_outlets, max_devices"
+        )
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("outlets")
+        .select(
+          "id, organization_id, name, code, city, address, phone, gstin, state_code, status, is_primary"
+        )
+        .order("is_primary", { ascending: false })
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("subscriptions")
+        .select(
+          "id, organization_id, plan_slug, billing_cycle, status, trial_started_at, trial_ends_at, current_period_start, current_period_end, cancel_at_period_end"
+        ),
+      supabase
+        .from("licenses")
+        .select(
+          "id, organization_id, entitlement_type, status, max_outlets, max_devices, offline_validity_hours, grace_period_days, expires_at, key_id"
+        ),
     ]);
-
-    const orgIds = (memberships ?? []).map((m) => m.organization_id);
-    if (orgIds.length === 0) {
-      return NextResponse.json(
-        {
-          user: {
-            id: user.id,
-            email: user.email ?? profile?.email ?? "",
-            full_name: profile?.full_name ?? "",
-            phone: profile?.phone ?? "",
-          },
-          organizations: [],
-        },
-        { headers }
-      );
-    }
-
-    const [{ data: orgs }, { data: outlets }, { data: subs }, { data: licenses }] =
-      await Promise.all([
-        admin
-          .from("organizations")
-          .select("id, name, status, gstin, max_outlets, max_devices")
-          .in("id", orgIds),
-        admin
-          .from("outlets")
-          .select("id, organization_id, name, code, city, status, is_primary")
-          .in("organization_id", orgIds)
-          .order("is_primary", { ascending: false }),
-        admin
-          .from("subscriptions")
-          .select(
-            "id, organization_id, plan_slug, billing_cycle, status, trial_started_at, trial_ends_at, current_period_end, cancel_at_period_end"
-          )
-          .in("organization_id", orgIds),
-        admin
-          .from("licenses")
-          .select(
-            "id, organization_id, entitlement_type, status, max_outlets, max_devices, offline_validity_hours, grace_period_days, expires_at, key_id"
-          )
-          .in("organization_id", orgIds),
-      ]);
 
     const roleByOrg = new Map(
       (memberships ?? []).map((m) => [m.organization_id, m.role])
@@ -138,7 +139,7 @@ export async function GET(request: Request) {
 
       return {
         ...org,
-        role: roleByOrg.get(org.id) ?? "staff",
+        role: roleByOrg.get(org.id) ?? "owner",
         outlets: (outlets ?? []).filter((o) => o.organization_id === org.id),
         subscription: sub
           ? {
@@ -151,7 +152,8 @@ export async function GET(request: Request) {
               ...lic,
               effective_status: entitlement?.effectiveStatus ?? lic.status,
               can_bill:
-                org.status === "active" && Boolean(entitlement?.canBill),
+                (org.status ?? "active") === "active" &&
+                Boolean(entitlement?.canBill),
               allow_data_export: true,
             }
           : null,

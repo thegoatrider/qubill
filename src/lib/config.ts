@@ -27,7 +27,7 @@ export function getAppConfig(): AppConfig {
     ).replace(/\/$/, ""),
     billingAppUrl: (
       process.env.NEXT_PUBLIC_BILLING_APP_URL?.trim() ||
-      "https://app.example.com"
+      "https://qubilling.vercel.app"
     ).replace(/\/$/, ""),
     supportEmail:
       process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() || "support@example.com",

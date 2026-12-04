@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { recordAuditLog } from "@/lib/audit";
 import { getRequestUser, verifyOrgMembership } from "@/lib/auth-server";
+import { buildBillingCorsHeaders } from "@/lib/cors";
 import {
   evaluateEntitlement,
   getConfiguredSigningKeys,
@@ -10,6 +11,13 @@ import {
 } from "@/lib/licensing";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
+
+export async function OPTIONS(request: Request) {
+  return new NextResponse(null, {
+    status: 204,
+    headers: buildBillingCorsHeaders(request, "POST, OPTIONS"),
+  });
+}
 
 interface ActivateDeviceBody {
   organizationId?: string;
@@ -21,15 +29,16 @@ interface ActivateDeviceBody {
 }
 
 export async function POST(request: Request) {
+  const headers = buildBillingCorsHeaders(request, "POST, OPTIONS");
   const ip = getClientIp(request);
   const rl = checkRateLimit(`device-activate:${ip}`, 30, 60_000);
   if (!rl.allowed) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    return NextResponse.json({ error: "Too many requests" }, { status: 429, headers });
   }
 
   const user = await getRequestUser(request);
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
   }
 
   let body: ActivateDeviceBody;
@@ -242,14 +251,14 @@ export async function POST(request: Request) {
         signedToken,
         signingConfigured: Boolean(signedToken),
       },
-      { status: 201 }
+      { status: 201, headers }
     );
   } catch (err) {
     return NextResponse.json(
       {
         error: err instanceof Error ? err.message : "Device activation failed",
       },
-      { status: 500 }
+      { status: 500, headers }
     );
   }
 }

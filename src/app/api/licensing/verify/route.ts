@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getRequestUser, verifyOrgMembership } from "@/lib/auth-server";
+import { buildBillingCorsHeaders } from "@/lib/cors";
 import {
   evaluateEntitlement,
   getConfiguredSigningKeys,
@@ -8,6 +9,13 @@ import {
 } from "@/lib/licensing";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
+
+export async function OPTIONS(request: Request) {
+  return new NextResponse(null, {
+    status: 204,
+    headers: buildBillingCorsHeaders(request, "POST, OPTIONS"),
+  });
+}
 
 interface VerifyLicenseBody {
   organizationId?: string;
@@ -20,15 +28,16 @@ interface VerifyLicenseBody {
  * `last_active_at`, and issues a freshly signed Ed25519 token.
  */
 export async function POST(request: Request) {
+  const headers = buildBillingCorsHeaders(request, "POST, OPTIONS");
   const ip = getClientIp(request);
   const rl = checkRateLimit(`license-verify:${ip}`, 120, 60_000);
   if (!rl.allowed) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    return NextResponse.json({ error: "Too many requests" }, { status: 429, headers });
   }
 
   const user = await getRequestUser(request);
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
   }
 
   let body: VerifyLicenseBody;
@@ -139,11 +148,11 @@ export async function POST(request: Request) {
       entitlement: evaluation,
       signedToken,
       allow_data_export: true,
-    });
+    }, { headers });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "License verification failed" },
-      { status: 500 }
+      { status: 500, headers }
     );
   }
 }
