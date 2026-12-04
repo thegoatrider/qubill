@@ -87,6 +87,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/admin/login" className="hover:text-slate-900">
+                  Admin Login
+                </Link>
+              </li>
+              <li>
                 <a
                   href={whatsappUrl}
                   target="_blank"

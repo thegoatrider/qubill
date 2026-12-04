@@ -59,7 +59,16 @@ export default async function DownloadPage() {
           </p>
         </div>
 
-        <PwaInstallPrompt appName={appName} billingAppUrl={billingAppUrl} />
+        <PwaInstallPrompt
+          appName={appName}
+          billingAppUrl={billingAppUrl}
+          sourcePage="/download"
+          currentVersion={
+            versions.find((v) => v.is_current)?.version ??
+            versions[0]?.version ??
+            "1.0.0"
+          }
+        />
 
         {versions.length > 0 ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">

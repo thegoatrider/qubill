@@ -64,18 +64,13 @@ export async function GET(request: Request) {
       );
     }
 
-    // All queries below run strictly under Postgres RLS for `auth.uid() = user.id`
-    const [
-      { data: profile },
-      { data: memberships },
-      { data: orgs },
-      { data: outlets },
-      { data: subs },
-      { data: licenses },
-    ] = await Promise.all([
+    // All queries below run strictly under Postgres RLS for `auth.uid() = user.id`.
+    // Scope explicitly to this user's own active memberships so platform admins
+    // signing into Qubilling as the Demo Engine only receive their own demo workspace.
+    const [{ data: profile }, { data: initialMemberships }] = await Promise.all([
       supabase
         .from("profiles")
-        .select("id, full_name, email, phone")
+        .select("id, full_name, email, phone, is_platform_admin")
         .eq("id", user.id)
         .maybeSingle(),
       supabase
@@ -83,33 +78,63 @@ export async function GET(request: Request) {
         .select("organization_id, role, status")
         .eq("user_id", user.id)
         .eq("status", "active"),
-      supabase
-        .from("organizations")
-        .select(
-          "id, owner_id, name, billing_email, phone, gstin, state_code, status, max_outlets, max_devices"
-        )
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("outlets")
-        .select(
-          "id, organization_id, name, code, city, address, phone, gstin, state_code, status, is_primary"
-        )
-        .order("is_primary", { ascending: false })
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("subscriptions")
-        .select(
-          "id, organization_id, plan_slug, billing_cycle, status, trial_started_at, trial_ends_at, current_period_start, current_period_end, cancel_at_period_end"
-        ),
-      supabase
-        .from("licenses")
-        .select(
-          "id, organization_id, entitlement_type, status, max_outlets, max_devices, offline_validity_hours, grace_period_days, expires_at, key_id"
-        ),
     ]);
 
+    const isPlatformAdmin = Boolean(profile?.is_platform_admin);
+    let memberships = initialMemberships ?? [];
+
+    if (isPlatformAdmin && memberships.length === 0) {
+      await supabase.rpc("ensure_admin_demo_engine");
+      const { data: refreshedMemberships } = await supabase
+        .from("organization_members")
+        .select("organization_id, role, status")
+        .eq("user_id", user.id)
+        .eq("status", "active");
+      memberships = refreshedMemberships ?? [];
+    }
+
+    const memberOrgIds = memberships.map((m) => m.organization_id);
+
+    const [
+      { data: orgs },
+      { data: outlets },
+      { data: subs },
+      { data: licenses },
+    ] =
+      memberOrgIds.length > 0
+        ? await Promise.all([
+            supabase
+              .from("organizations")
+              .select(
+                "id, owner_id, name, billing_email, phone, gstin, state_code, status, max_outlets, max_devices"
+              )
+              .in("id", memberOrgIds)
+              .order("created_at", { ascending: true }),
+            supabase
+              .from("outlets")
+              .select(
+                "id, organization_id, name, code, city, address, phone, gstin, state_code, status, is_primary"
+              )
+              .in("organization_id", memberOrgIds)
+              .order("is_primary", { ascending: false })
+              .order("created_at", { ascending: true }),
+            supabase
+              .from("subscriptions")
+              .select(
+                "id, organization_id, plan_slug, billing_cycle, status, trial_started_at, trial_ends_at, current_period_start, current_period_end, cancel_at_period_end"
+              )
+              .in("organization_id", memberOrgIds),
+            supabase
+              .from("licenses")
+              .select(
+                "id, organization_id, entitlement_type, status, max_outlets, max_devices, offline_validity_hours, grace_period_days, expires_at, key_id"
+              )
+              .in("organization_id", memberOrgIds),
+          ])
+        : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
+
     const roleByOrg = new Map(
-      (memberships ?? []).map((m) => [m.organization_id, m.role])
+      memberships.map((m) => [m.organization_id, m.role])
     );
 
     const payload = (orgs ?? []).map((org) => {
@@ -150,10 +175,13 @@ export async function GET(request: Request) {
         license: lic
           ? {
               ...lic,
-              effective_status: entitlement?.effectiveStatus ?? lic.status,
+              effective_status: isPlatformAdmin
+                ? "active"
+                : (entitlement?.effectiveStatus ?? lic.status),
               can_bill:
-                (org.status ?? "active") === "active" &&
-                Boolean(entitlement?.canBill),
+                isPlatformAdmin ||
+                ((org.status ?? "active") === "active" &&
+                  Boolean(entitlement?.canBill)),
               allow_data_export: true,
             }
           : null,
@@ -167,6 +195,8 @@ export async function GET(request: Request) {
           email: user.email ?? profile?.email ?? "",
           full_name: profile?.full_name ?? "",
           phone: profile?.phone ?? "",
+          is_platform_admin: isPlatformAdmin,
+          is_demo_engine: isPlatformAdmin,
         },
         organizations: payload,
       },

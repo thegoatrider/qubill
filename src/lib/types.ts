@@ -212,3 +212,34 @@ export interface AuditLog {
   ip_address: string | null;
   created_at: string;
 }
+
+export interface OrganizationMember {
+  organization_id: string;
+  user_id: string;
+  role: OrgRole;
+  status: "active" | "invited" | "disabled";
+  created_at: string;
+}
+
+export type SoftwareDownloadEventType =
+  | "pwa_install"
+  | "app_launch"
+  | "installer_download"
+  | "device_activated";
+
+export interface SoftwareDownload {
+  id: string;
+  user_id: string | null;
+  organization_id: string | null;
+  email: string;
+  full_name: string;
+  organization_name: string;
+  event_type: SoftwareDownloadEventType;
+  platform: string;
+  app_version: string;
+  source_page: string;
+  user_agent: string;
+  ip_address: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}

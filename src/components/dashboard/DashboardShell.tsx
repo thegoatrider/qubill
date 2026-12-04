@@ -71,6 +71,21 @@ export function DashboardShell({
               href={billingAppUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => {
+                try {
+                  void fetch("/api/downloads/track", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    keepalive: true,
+                    body: JSON.stringify({
+                      eventType: "app_launch",
+                      sourcePage: "/dashboard",
+                    }),
+                  });
+                } catch {
+                  // Non-blocking telemetry
+                }
+              }}
               className="hidden min-h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-700 sm:inline-flex"
             >
               <span>Open Billing App</span>

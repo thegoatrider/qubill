@@ -31,7 +31,12 @@ export default async function SoftwarePage() {
         </p>
       </div>
 
-      <PwaInstallPrompt appName={appName} billingAppUrl={billingAppUrl} />
+      <PwaInstallPrompt
+        appName={appName}
+        billingAppUrl={billingAppUrl}
+        sourcePage="/dashboard/software"
+        currentVersion={currentVersion?.version ?? "1.0.0"}
+      />
 
       {/* Current Version & Changelog from app_versions table */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">

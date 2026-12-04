@@ -278,6 +278,16 @@ export function LoginForm({ appName, nextPath }: LoginFormProps) {
           Create an account
         </Link>
       </p>
+
+      <p className="mt-3 text-center text-xs text-slate-500">
+        Platform administrator?{" "}
+        <Link
+          href="/admin/login"
+          className="font-semibold text-slate-700 hover:text-slate-900"
+        >
+          Sign in to Admin Portal
+        </Link>
+      </p>
     </div>
   );
 }

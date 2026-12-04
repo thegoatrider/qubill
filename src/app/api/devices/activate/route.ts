@@ -244,6 +244,27 @@ export async function POST(request: Request) {
       ipAddress: ip,
     });
 
+    try {
+      await admin.from("software_downloads").insert({
+        user_id: user.id,
+        organization_id: organizationId,
+        email: user.email ?? "",
+        event_type: "device_activated",
+        platform: body.platform?.trim() || "pwa",
+        app_version: body.appVersion?.trim() || "1.0.0",
+        source_page: "billing_app",
+        user_agent: (request.headers.get("user-agent") ?? "").slice(0, 500),
+        ip_address: ip,
+        metadata: {
+          device_id: device.id,
+          device_name: deviceName,
+          outlet_id: outletId,
+        },
+      });
+    } catch {
+      // Non-blocking telemetry if migration is pending
+    }
+
     return NextResponse.json(
       {
         device,

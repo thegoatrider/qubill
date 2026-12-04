@@ -45,8 +45,30 @@ export async function loadDashboardContext(): Promise<DashboardContext> {
     redirect("/login");
   }
 
+  const [profileRes, membershipRes, versionsRes] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name, email, phone, is_platform_admin, created_at, updated_at")
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("organization_members")
+      .select("organization_id")
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("app_versions")
+      .select("*")
+      .order("published_at", { ascending: false })
+      .limit(10),
+  ]);
+
+  const orgId = membershipRes.data?.organization_id ?? null;
+
   const [
-    profileRes,
     orgRes,
     outletsRes,
     subRes,
@@ -55,64 +77,66 @@ export async function loadDashboardContext(): Promise<DashboardContext> {
     devicesRes,
     paymentsRes,
     invoicesRes,
-    versionsRes,
     ticketsRes,
-  ] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, full_name, email, phone, is_platform_admin, created_at, updated_at")
-      .eq("id", user.id)
-      .maybeSingle(),
-    supabase
-      .from("organizations")
-      .select("*")
-      .order("created_at", { ascending: true })
-      .limit(1),
-    supabase
-      .from("outlets")
-      .select("*")
-      .order("is_primary", { ascending: false })
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("subscriptions")
-      .select("*")
-      .order("created_at", { ascending: true })
-      .limit(1),
-    supabase
-      .from("trials")
-      .select("*")
-      .order("created_at", { ascending: true })
-      .limit(1),
-    supabase
-      .from("licenses")
-      .select("*")
-      .order("created_at", { ascending: true })
-      .limit(1),
-    supabase
-      .from("devices")
-      .select("*")
-      .order("last_active_at", { ascending: false }),
-    supabase
-      .from("payments")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(25),
-    supabase
-      .from("invoices")
-      .select("*")
-      .order("issued_at", { ascending: false })
-      .limit(25),
-    supabase
-      .from("app_versions")
-      .select("*")
-      .order("published_at", { ascending: false })
-      .limit(10),
-    supabase
-      .from("support_tickets")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(20),
-  ]);
+  ] = orgId
+    ? await Promise.all([
+        supabase.from("organizations").select("*").eq("id", orgId).maybeSingle(),
+        supabase
+          .from("outlets")
+          .select("*")
+          .eq("organization_id", orgId)
+          .order("is_primary", { ascending: false })
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("subscriptions")
+          .select("*")
+          .eq("organization_id", orgId)
+          .maybeSingle(),
+        supabase
+          .from("trials")
+          .select("*")
+          .eq("organization_id", orgId)
+          .maybeSingle(),
+        supabase
+          .from("licenses")
+          .select("*")
+          .eq("organization_id", orgId)
+          .maybeSingle(),
+        supabase
+          .from("devices")
+          .select("*")
+          .eq("organization_id", orgId)
+          .order("last_active_at", { ascending: false }),
+        supabase
+          .from("payments")
+          .select("*")
+          .eq("organization_id", orgId)
+          .order("created_at", { ascending: false })
+          .limit(25),
+        supabase
+          .from("invoices")
+          .select("*")
+          .eq("organization_id", orgId)
+          .order("issued_at", { ascending: false })
+          .limit(25),
+        supabase
+          .from("support_tickets")
+          .select("*")
+          .eq("organization_id", orgId)
+          .order("created_at", { ascending: false })
+          .limit(20),
+      ])
+    : [
+        { data: null },
+        { data: [] },
+        { data: null },
+        { data: null },
+        { data: null },
+        { data: [] },
+        { data: [] },
+        { data: [] },
+        { data: [] },
+      ];
 
   const appVersions: AppVersion[] = (versionsRes.data ?? []).map((v) => ({
     ...v,
@@ -123,11 +147,11 @@ export async function loadDashboardContext(): Promise<DashboardContext> {
     userId: user.id,
     userEmail: user.email ?? "",
     profile: (profileRes.data as Profile | null) ?? null,
-    organization: (orgRes.data?.[0] as Organization | undefined) ?? null,
+    organization: (orgRes.data as Organization | null) ?? null,
     outlets: (outletsRes.data as Outlet[] | null) ?? [],
-    subscription: (subRes.data?.[0] as Subscription | undefined) ?? null,
-    legacyTrial: (trialRes.data?.[0] as Trial | undefined) ?? null,
-    license: (licenseRes.data as License[] | null)?.[0] ?? null,
+    subscription: (subRes.data as Subscription | null) ?? null,
+    legacyTrial: (trialRes.data as Trial | null) ?? null,
+    license: (licenseRes.data as License | null) ?? null,
     devices: (devicesRes.data as Device[] | null) ?? [],
     payments: (paymentsRes.data as Payment[] | null) ?? [],
     invoices: (invoicesRes.data as Invoice[] | null) ?? [],

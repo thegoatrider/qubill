@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { recordAuditLog } from "@/lib/audit";
-import { requirePlatformAdmin } from "@/lib/auth-server";
+import {
+  ensureAdminDemoEngineWorkspace,
+  requirePlatformAdmin,
+} from "@/lib/auth-server";
 import { getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type AdminActionPayload =
+  | { action: "ensure_demo_engine" }
   | { action: "extend_trial"; organizationId: string; extraDays: number }
   | {
       action: "grant_complimentary";
@@ -56,6 +60,24 @@ export async function POST(request: Request) {
   const ip = getClientIp(request);
 
   try {
+    if (body.action === "ensure_demo_engine") {
+      const result = await ensureAdminDemoEngineWorkspace(adminCtx.user, request);
+      await recordAuditLog({
+        actorUserId: adminCtx.user.id,
+        organizationId: result.organizationId,
+        action: "admin.demo_engine_configured",
+        resourceType: "organization",
+        resourceId: result.organizationId,
+        metadata: { expires_at: result.expiresAt },
+        ipAddress: ip,
+      });
+      return NextResponse.json({
+        ok: true,
+        organizationId: result.organizationId,
+        expiresAt: result.expiresAt,
+      });
+    }
+
     const admin = createAdminClient();
 
     switch (body.action) {

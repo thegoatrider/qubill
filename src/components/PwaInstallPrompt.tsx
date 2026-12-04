@@ -11,11 +11,50 @@ interface BeforeInstallPromptEvent extends Event {
 interface PwaInstallPromptProps {
   appName: string;
   billingAppUrl: string;
+  sourcePage?: string;
+  currentVersion?: string;
+}
+
+function detectPlatform(): string {
+  if (typeof navigator === "undefined") return "web";
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes("android")) return "android";
+  if (ua.includes("iphone") || ua.includes("ipad") || ua.includes("ipod")) {
+    return "ios";
+  }
+  if (ua.includes("mac os") || ua.includes("macintosh")) return "macos";
+  if (ua.includes("windows")) return "windows";
+  if (ua.includes("linux")) return "linux";
+  return "web";
+}
+
+function trackDownloadEvent(payload: {
+  eventType: "pwa_install" | "app_launch" | "installer_download";
+  sourcePage: string;
+  appVersion: string;
+}) {
+  try {
+    void fetch("/api/downloads/track", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        eventType: payload.eventType,
+        platform: detectPlatform(),
+        appVersion: payload.appVersion,
+        sourcePage: payload.sourcePage,
+      }),
+    });
+  } catch {
+    // Non-blocking telemetry
+  }
 }
 
 export function PwaInstallPrompt({
   appName,
   billingAppUrl,
+  sourcePage = "/download",
+  currentVersion = "1.0.0",
 }: PwaInstallPromptProps) {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -30,6 +69,11 @@ export function PwaInstallPrompt({
     function onAppInstalled() {
       setInstalled(true);
       setDeferredPrompt(null);
+      trackDownloadEvent({
+        eventType: "pwa_install",
+        sourcePage,
+        appVersion: currentVersion,
+      });
     }
 
     window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
@@ -39,7 +83,7 @@ export function PwaInstallPrompt({
       window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
       window.removeEventListener("appinstalled", onAppInstalled);
     };
-  }, []);
+  }, [sourcePage, currentVersion]);
 
   async function handleInstallPortal() {
     if (!deferredPrompt) return;
@@ -47,6 +91,11 @@ export function PwaInstallPrompt({
     const { outcome } = await deferredPrompt.userChoice;
     if (outcome === "accepted") {
       setInstalled(true);
+      trackDownloadEvent({
+        eventType: "pwa_install",
+        sourcePage,
+        appVersion: currentVersion,
+      });
     }
     setDeferredPrompt(null);
   }
@@ -73,6 +122,13 @@ export function PwaInstallPrompt({
               href={billingAppUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() =>
+                trackDownloadEvent({
+                  eventType: "app_launch",
+                  sourcePage,
+                  appVersion: currentVersion,
+                })
+              }
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700"
             >
               <span>Open Billing App</span>
