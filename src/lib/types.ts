@@ -85,8 +85,8 @@ export interface Subscription {
   current_period_end: string;
   cancel_at_period_end: boolean;
   cancelled_at: string | null;
-  razorpay_subscription_id: string | null;
-  razorpay_customer_id: string | null;
+  cashfree_subscription_id?: string | null;
+  cashfree_customer_id?: string | null;
   complimentary_reason: string | null;
   created_at: string;
   updated_at: string;
@@ -110,8 +110,10 @@ export interface Payment {
   plan_slug: string | null;
   billing_cycle: BillingCycle | null;
   provider: string;
-  razorpay_order_id: string | null;
-  razorpay_payment_id: string | null;
+  cashfree_order_id?: string | null;
+  cashfree_cf_order_id?: string | null;
+  cashfree_payment_id?: string | null;
+  cashfree_payment_session_id?: string | null;
   currency: string;
   subtotal_paise: number;
   tax_paise: number;

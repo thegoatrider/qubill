@@ -23,16 +23,16 @@ Never commit secrets to Git. Set these in Vercel Project Settings (`Production` 
 - [ ] `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_WHATSAPP_NUMBER`, `NEXT_PUBLIC_WHATSAPP_MESSAGE`
 - [ ] `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - [ ] `SUPABASE_SERVICE_ROLE_KEY` (server-only)
-- [ ] `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (use `rzp_test_*` for staging; switch to `rzp_live_*` only after merchant KYC verification)
+- [ ] `CASHFREE_ENV` (`sandbox` initially; `production` after merchant KYC), `NEXT_PUBLIC_CASHFREE_ENV`, `CASHFREE_API_VERSION` (`2025-01-01`), `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, `CASHFREE_WEBHOOK_SECRET`
 - [ ] `LICENSE_SIGNING_PRIVATE_KEY_PEM`, `LICENSE_SIGNING_PUBLIC_KEY_PEM`, `LICENSE_SIGNING_KEY_ID` (generate Ed25519 pair via `npm run licensing:keygen`)
 - [ ] `RESEND_API_KEY`, `EMAIL_FROM` (configured with verified SPF/DKIM domain)
 - [ ] `CRON_SECRET` (for `POST /api/cron/trial-reminders` scheduled daily)
 - [ ] `GST_RATE_PERCENT` (default `18`), `SELLER_GSTIN`, `SELLER_STATE_CODE`
 
-## 3. Razorpay Webhook Setup
-- [ ] Add webhook URL `https://www.ourdomain.com/api/webhooks/razorpay` in Razorpay Dashboard.
-- [ ] Subscribe to events: `payment.captured`, `payment.failed`, `subscription.charged`, `subscription.cancelled`, `subscription.halted`.
-- [ ] Copy webhook secret into `RAZORPAY_WEBHOOK_SECRET`.
+## 3. Cashfree Webhook Setup
+- [ ] Add webhook URL `https://www.ourdomain.com/api/webhooks/cashfree` in Cashfree Payment Gateway Dashboard (API Version `2025-01-01`).
+- [ ] Subscribe to events: `PAYMENT_SUCCESS_WEBHOOK`, `PAYMENT_FAILED_WEBHOOK`, `PAYMENT_USER_DROPPED_WEBHOOK`, `SUBSCRIPTION_STATUS_CHANGED`, `SUBSCRIPTION_CANCELLED`.
+- [ ] Set `CASHFREE_CLIENT_ID` and `CASHFREE_CLIENT_SECRET` (Cashfree signs `x-webhook-signature` with your Client Secret by default).
 
 ## 4. Automated & Manual Verification
 - [ ] `npm run typecheck` passes (0 errors)

@@ -1,80 +1,114 @@
 import { NextResponse } from "next/server";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  addBillingCycleDuration,
+  verifyCashfreeWebhookSignature,
+} from "@/lib/cashfree";
 import { getAppConfig } from "@/lib/config";
 import { renderEmailLayout, sendTransactionalEmail } from "@/lib/email";
 import { generateInvoiceNumber } from "@/lib/gst";
-import { addBillingCycleDuration, verifyWebhookSignature } from "@/lib/razorpay";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { BillingCycle } from "@/lib/types";
 
-interface RazorpayWebhookPayload {
-  event?: string;
-  payload?: {
-    payment?: {
-      entity?: {
-        id?: string;
-        order_id?: string;
-        amount?: number;
-        currency?: string;
-        error_description?: string;
-        notes?: Record<string, string>;
-      };
+interface CashfreeWebhookPayload {
+  type?: string;
+  event_time?: string;
+  data?: {
+    order?: {
+      order_id?: string;
+      order_amount?: number;
+      order_currency?: string;
+      order_tags?: Record<string, string>;
     };
-    subscription?: {
-      entity?: {
-        id?: string;
-        notes?: Record<string, string>;
-      };
+    payment?: {
+      cf_payment_id?: string | number;
+      payment_status?: string;
+      payment_amount?: number;
+      payment_currency?: string;
+      payment_message?: string;
+    };
+    error_details?: {
+      error_description?: string;
+      error_reason?: string;
+    };
+    subscription_details?: {
+      subscription_id?: string;
+      subscription_status?: string;
     };
   };
 }
 
 /**
- * Server-side Razorpay webhook handler:
- * - Verifies `x-razorpay-signature` over raw payload using timing-safe HMAC-SHA256
- * - Enforces duplicate-event idempotency via `public.webhook_events.event_id`
- * - Updates payment, subscription, invoice, and license state atomically
+ * Cashfree Payment Gateway Webhook Handler (`POST /api/webhooks/cashfree`):
+ * - Captures exact raw request body string (never re-serialized)
+ * - Verifies `x-webhook-signature` = Base64(HMAC-SHA256(x-webhook-timestamp + rawBody, secret))
+ * - Rejects stale timestamps (>5 min replay window)
+ * - Deduplicates deliveries via `public.webhook_events.event_id`
+ * - Activates subscription, GST invoice, and paid license on `PAYMENT_SUCCESS_WEBHOOK`
  */
 export async function POST(request: Request) {
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || "";
-  if (!webhookSecret || webhookSecret.includes("REPLACE_ME")) {
+  const secretKey =
+    process.env.CASHFREE_WEBHOOK_SECRET?.trim() ||
+    process.env.CASHFREE_CLIENT_SECRET?.trim() ||
+    "";
+
+  if (
+    !secretKey ||
+    secretKey.includes("CF_SANDBOX_CLIENT_SECRET") ||
+    secretKey.includes("REPLACE_ME")
+  ) {
     return NextResponse.json(
-      { error: "RAZORPAY_WEBHOOK_SECRET is not configured" },
+      { error: "CASHFREE_CLIENT_SECRET / CASHFREE_WEBHOOK_SECRET is not configured" },
       { status: 503 }
     );
   }
 
   const rawBody = await request.text();
-  const signature = request.headers.get("x-razorpay-signature");
-  if (!verifyWebhookSignature(rawBody, signature, webhookSecret)) {
+  const timestamp = request.headers.get("x-webhook-timestamp");
+  const signature = request.headers.get("x-webhook-signature");
+
+  const valid = verifyCashfreeWebhookSignature({
+    timestamp,
+    signature,
+    rawBody,
+    secretKey,
+  });
+
+  if (!valid) {
     return NextResponse.json(
-      { error: "Invalid webhook signature" },
-      { status: 400 }
+      { error: "Invalid Cashfree webhook signature" },
+      { status: 401 }
     );
   }
 
-  let eventData: RazorpayWebhookPayload;
+  let payload: CashfreeWebhookPayload;
   try {
-    eventData = JSON.parse(rawBody) as RazorpayWebhookPayload;
+    payload = JSON.parse(rawBody) as CashfreeWebhookPayload;
   } catch {
     return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
   }
 
-  const eventType = eventData.event || "unknown";
+  const eventType = payload.type || "UNKNOWN";
+  const orderId = payload.data?.order?.order_id;
+  const cfPaymentId = payload.data?.payment?.cf_payment_id
+    ? String(payload.data.payment.cf_payment_id)
+    : undefined;
+  const subId = payload.data?.subscription_details?.subscription_id;
+
   const eventId =
-    request.headers.get("x-razorpay-event-id")?.trim() ||
-    `${eventType}:${eventData.payload?.payment?.entity?.id || eventData.payload?.subscription?.entity?.id || Date.now()}`;
+    request.headers.get("x-idempotency-key")?.trim() ||
+    `${eventType}:${cfPaymentId || orderId || subId || timestamp || Date.now()}`;
 
   try {
     const admin = createAdminClient();
 
-    // Duplicate-event guard
+    // Duplicate-delivery guard
     const { error: dedupeErr } = await admin.from("webhook_events").insert({
-      provider: "razorpay",
+      provider: "cashfree",
       event_id: eventId,
       event_type: eventType,
       status: "processed",
-      payload: eventData,
+      payload,
     });
 
     if (dedupeErr) {
@@ -84,14 +118,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: dedupeErr.message }, { status: 500 });
     }
 
-    const paymentEntity = eventData.payload?.payment?.entity;
-    const subEntity = eventData.payload?.subscription?.entity;
-
-    if (eventType === "payment.captured" && paymentEntity?.order_id) {
+    if (eventType === "PAYMENT_SUCCESS_WEBHOOK" && orderId) {
       const { data: paymentRow } = await admin
         .from("payments")
         .select("*")
-        .eq("razorpay_order_id", paymentEntity.order_id)
+        .eq("cashfree_order_id", orderId)
         .maybeSingle();
 
       if (paymentRow && paymentRow.status !== "captured") {
@@ -102,7 +133,7 @@ export async function POST(request: Request) {
         await admin
           .from("payments")
           .update({
-            razorpay_payment_id: paymentEntity.id ?? paymentRow.razorpay_payment_id,
+            cashfree_payment_id: cfPaymentId ?? paymentRow.cashfree_payment_id,
             status: "captured",
             webhook_event_id: eventId,
             paid_at: now.toISOString(),
@@ -125,10 +156,26 @@ export async function POST(request: Request) {
             current_period_start: now.toISOString(),
             current_period_end: periodEnd.toISOString(),
             cancel_at_period_end: false,
+            cancelled_at: null,
           })
           .eq("organization_id", paymentRow.organization_id)
           .select("id")
           .maybeSingle();
+
+        if (plan) {
+          await admin
+            .from("organizations")
+            .update({
+              max_outlets: plan.max_outlets,
+              max_devices: plan.max_devices,
+            })
+            .eq("id", paymentRow.organization_id);
+        }
+
+        await admin
+          .from("trials")
+          .update({ status: "converted" })
+          .eq("organization_id", paymentRow.organization_id);
 
         await admin
           .from("licenses")
@@ -167,26 +214,39 @@ export async function POST(request: Request) {
 
         await recordAuditLog({
           organizationId: paymentRow.organization_id,
-          action: "webhook.payment_captured",
+          action: "webhook.cashfree_payment_success",
           resourceType: "payment",
           resourceId: paymentRow.id,
-          metadata: { event_id: eventId, razorpay_payment_id: paymentEntity.id },
+          metadata: {
+            event_id: eventId,
+            cashfree_order_id: orderId,
+            cashfree_payment_id: cfPaymentId,
+          },
         });
       }
-    } else if (eventType === "payment.failed" && paymentEntity?.order_id) {
+    } else if (
+      (eventType === "PAYMENT_FAILED_WEBHOOK" ||
+        eventType === "PAYMENT_USER_DROPPED_WEBHOOK") &&
+      orderId
+    ) {
+      const reason =
+        payload.data?.error_details?.error_description ||
+        payload.data?.payment?.payment_message ||
+        eventType;
+
       const { data: paymentRow } = await admin
         .from("payments")
         .update({
-          razorpay_payment_id: paymentEntity.id ?? null,
+          cashfree_payment_id: cfPaymentId ?? null,
           status: "failed",
-          failure_reason: paymentEntity.error_description || "Payment failed",
+          failure_reason: reason,
           webhook_event_id: eventId,
         })
-        .eq("razorpay_order_id", paymentEntity.order_id)
+        .eq("cashfree_order_id", orderId)
         .select("organization_id")
         .maybeSingle();
 
-      if (paymentRow?.organization_id) {
+      if (paymentRow?.organization_id && eventType === "PAYMENT_FAILED_WEBHOOK") {
         const { data: org } = await admin
           .from("organizations")
           .select("billing_email")
@@ -202,8 +262,8 @@ export async function POST(request: Request) {
             dedupeKey: `payment_failed:${eventId}`,
             subject: `Payment failed — action needed for ${appName}`,
             html: renderEmailLayout({
-              heading: "We could not process your payment",
-              bodyHtml: `<p>Your recent payment attempt did not complete (${paymentEntity.error_description || "declined by issuer"}). Please retry from your dashboard to keep your subscription active.</p>`,
+              heading: "We could not complete your payment",
+              bodyHtml: `<p>Your recent Cashfree payment attempt did not complete (${reason}). Please retry from your dashboard to activate or renew your subscription.</p>`,
               ctaLabel: "Retry Payment",
               ctaUrl: `${siteUrl}/dashboard/subscription`,
             }),
@@ -211,19 +271,32 @@ export async function POST(request: Request) {
         }
       }
     } else if (
-      (eventType === "subscription.cancelled" || eventType === "subscription.halted") &&
-      subEntity?.id
+      (eventType === "SUBSCRIPTION_STATUS_CHANGED" ||
+        eventType === "SUBSCRIPTION_CANCELLED") &&
+      subId
     ) {
+      const rawStatus =
+        payload.data?.subscription_details?.subscription_status?.toUpperCase() ||
+        "";
       const nextStatus =
-        eventType === "subscription.cancelled" ? "cancelled" : "past_due";
-      await admin
-        .from("subscriptions")
-        .update({
-          status: nextStatus,
-          cancelled_at:
-            nextStatus === "cancelled" ? new Date().toISOString() : null,
-        })
-        .eq("razorpay_subscription_id", subEntity.id);
+        eventType === "SUBSCRIPTION_CANCELLED" || rawStatus === "CANCELLED"
+          ? "cancelled"
+          : rawStatus === "ON_HOLD" || rawStatus === "BANK_APPROVAL_PENDING"
+            ? "past_due"
+            : rawStatus === "ACTIVE"
+              ? "active"
+              : null;
+
+      if (nextStatus) {
+        await admin
+          .from("subscriptions")
+          .update({
+            status: nextStatus,
+            cancelled_at:
+              nextStatus === "cancelled" ? new Date().toISOString() : null,
+          })
+          .eq("cashfree_subscription_id", subId);
+      }
     }
 
     return NextResponse.json({ ok: true, eventId });

@@ -44,7 +44,8 @@ export default async function SupportPage() {
               Frequently Asked Questions
             </h2>
             <p className="mt-1 text-xs text-slate-600">
-              Trial terms, GST billing, Razorpay renewals, and device limits.
+              Billing cycles, GST invoicing, Cashfree renewals, and device
+              limits.
             </p>
           </div>
         </Link>

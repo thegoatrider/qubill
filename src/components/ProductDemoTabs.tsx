@@ -137,7 +137,7 @@ export function ProductDemoTabs() {
               <div className="rounded-xl bg-slate-800/80 p-3">
                 <p className="text-slate-400">Step 3 · Verified Entitlement</p>
                 <p className="mt-1 font-medium text-white">
-                  Razorpay subscription synced with signed Ed25519 device
+                  Cashfree subscription synced with signed Ed25519 device
                   license
                 </p>
               </div>

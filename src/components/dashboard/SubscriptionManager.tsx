@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CreditCard, FileText, Loader2, ShieldAlert } from "lucide-react";
 import { formatPaise } from "@/lib/gst";
@@ -15,32 +15,39 @@ import type {
 
 declare global {
   interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+    Cashfree?: (config: { mode: "sandbox" | "production" }) => {
+      checkout: (options: {
+        paymentSessionId: string;
+        redirectTarget?: "_self" | "_blank" | "_modal";
+        returnUrl?: string;
+      }) => Promise<{
+        error?: { message?: string };
+        redirect?: boolean;
+        paymentDetails?: unknown;
+      }>;
+    };
   }
 }
 
 interface SubscriptionManagerProps {
-  appName: string;
   organizationId: string;
-  organizationName: string;
-  userEmail: string;
-  userPhone: string;
   subscription: Subscription | null;
   plans: Plan[];
   payments: Payment[];
   invoices: Invoice[];
-  razorpayConfigured: boolean;
-  razorpayLiveMode: boolean;
+  cashfreeConfigured: boolean;
+  cashfreeProductionMode: boolean;
+  returnedOrderId?: string;
 }
 
-function loadRazorpayScript(): Promise<boolean> {
+function loadCashfreeScript(): Promise<boolean> {
   return new Promise((resolve) => {
-    if (typeof window !== "undefined" && window.Razorpay) {
+    if (typeof window !== "undefined" && window.Cashfree) {
       resolve(true);
       return;
     }
     const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
     script.onload = () => resolve(true);
     script.onerror = () => resolve(false);
     document.body.appendChild(script);
@@ -48,26 +55,69 @@ function loadRazorpayScript(): Promise<boolean> {
 }
 
 export function SubscriptionManager({
-  appName,
   organizationId,
-  organizationName,
-  userEmail,
-  userPhone,
   subscription,
   plans,
   payments,
   invoices,
-  razorpayConfigured,
-  razorpayLiveMode,
+  cashfreeConfigured,
+  cashfreeProductionMode,
+  returnedOrderId,
 }: SubscriptionManagerProps) {
   const router = useRouter();
   const [cycle, setCycle] = useState<BillingCycle>(
     subscription?.billing_cycle ?? "annual"
   );
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const verifiedOrderRef = useRef<string | null>(null);
+
+  async function verifyOrderServerSide(orderId: string) {
+    setError(null);
+    setVerifying(true);
+    try {
+      const verifyRes = await fetch("/api/billing/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, orderId }),
+      });
+      const verifyData = await verifyRes.json();
+      if (!verifyRes.ok) {
+        setError(
+          verifyData.error ||
+            "Payment verification did not complete on the server."
+        );
+        return;
+      }
+      setNotice(
+        verifyData.alreadyProcessed
+          ? "Payment already confirmed and subscription is active."
+          : `Payment confirmed via Cashfree! Invoice ${verifyData.invoiceNumber} issued and subscription activated.`
+      );
+      router.replace("/dashboard/subscription");
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not verify payment."
+      );
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  useEffect(() => {
+    if (
+      returnedOrderId &&
+      verifiedOrderRef.current !== returnedOrderId
+    ) {
+      verifiedOrderRef.current = returnedOrderId;
+      void verifyOrderServerSide(returnedOrderId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnedOrderId]);
 
   async function handleCheckout(planSlug: string) {
     setError(null);
@@ -87,58 +137,33 @@ export function SubscriptionManager({
       const orderData = await orderRes.json();
 
       if (!orderRes.ok) {
-        setError(orderData.error || "Unable to start checkout.");
+        setError(orderData.error || "Unable to create Cashfree order.");
         return;
       }
 
-      const loaded = await loadRazorpayScript();
-      if (!loaded || !window.Razorpay) {
-        setError("Failed to load Razorpay Checkout SDK.");
+      const loaded = await loadCashfreeScript();
+      if (!loaded || !window.Cashfree) {
+        setError("Failed to load Cashfree Checkout SDK.");
         return;
       }
 
-      const rzp = new window.Razorpay({
-        key: orderData.keyId,
-        amount: orderData.amountPaise,
-        currency: orderData.currency,
-        name: appName,
-        description: `${orderData.planName} (${cycle})`,
-        order_id: orderData.orderId,
-        prefill: {
-          name: organizationName,
-          email: userEmail,
-          contact: userPhone,
-        },
-        theme: { color: "#059669" },
-        handler: async (response: {
-          razorpay_order_id: string;
-          razorpay_payment_id: string;
-          razorpay_signature: string;
-        }) => {
-          const verifyRes = await fetch("/api/billing/verify-payment", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              organizationId,
-              ...response,
-            }),
-          });
-          const verifyData = await verifyRes.json();
-          if (!verifyRes.ok) {
-            setError(
-              verifyData.error ||
-                "Payment signature verification failed on the server."
-            );
-            return;
-          }
-          setNotice(
-            `Payment verified! Invoice ${verifyData.invoiceNumber} issued and subscription activated.`
-          );
-          router.refresh();
-        },
+      const cashfree = window.Cashfree({
+        mode: orderData.mode === "production" ? "production" : "sandbox",
       });
 
-      rzp.open();
+      const result = await cashfree.checkout({
+        paymentSessionId: orderData.paymentSessionId,
+        redirectTarget: "_modal",
+      });
+
+      if (result.error) {
+        setError(result.error.message || "Cashfree checkout was cancelled.");
+        return;
+      }
+
+      if (result.paymentDetails) {
+        await verifyOrderServerSide(orderData.orderId);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unexpected checkout error."
@@ -218,21 +243,30 @@ export function SubscriptionManager({
           ) : null}
         </div>
 
-        {!razorpayConfigured ? (
+        {!cashfreeConfigured ? (
           <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              Razorpay credentials are not yet configured in environment
-              variables. Server-side order creation and webhook verification are
-              ready — add <code>RAZORPAY_KEY_ID</code>,{" "}
-              <code>RAZORPAY_KEY_SECRET</code>, and{" "}
-              <code>RAZORPAY_WEBHOOK_SECRET</code> to enable test/live checkout.
+              Cashfree credentials are not yet configured in environment
+              variables. Server-side order creation, verification, and{" "}
+              <code>/api/webhooks/cashfree</code> HMAC signature verification
+              are ready — add <code>CASHFREE_CLIENT_ID</code> and{" "}
+              <code>CASHFREE_CLIENT_SECRET</code> to enable sandbox/live
+              checkout.
             </span>
           </div>
-        ) : !razorpayLiveMode ? (
+        ) : !cashfreeProductionMode ? (
           <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900">
-            Running in <strong>Razorpay Test Mode</strong>. Payments are
-            verified server-side via HMAC-SHA256 before activating entitlements.
+            Running in <strong>Cashfree Sandbox Mode</strong>. Every payment is
+            verified server-side against Cashfree PG API and webhooks before
+            activating entitlements.
+          </div>
+        ) : null}
+
+        {verifying ? (
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+            <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+            <span>Confirming payment status with Cashfree...</span>
           </div>
         ) : null}
 
@@ -344,14 +378,14 @@ export function SubscriptionManager({
                   {loadingPlan === plan.slug ? (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Opening Razorpay...</span>
+                      <span>Opening Cashfree...</span>
                     </>
                   ) : isCurrent ? (
                     <span>Current plan</span>
                   ) : (
                     <>
                       <CreditCard className="h-3.5 w-3.5" />
-                      <span>Pay with Razorpay</span>
+                      <span>Pay with Cashfree</span>
                     </>
                   )}
                 </button>
@@ -368,7 +402,7 @@ export function SubscriptionManager({
           {payments.length === 0 ? (
             <p className="mt-3 text-sm text-slate-500">
               No payments recorded yet. Choose a plan above to activate paid
-              billing via Razorpay.
+              billing via Cashfree.
             </p>
           ) : (
             <div className="mt-4 overflow-x-auto">

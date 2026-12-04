@@ -35,7 +35,7 @@ const MILESTONE_COPY: Record<
     template: "trial_reminder_day_58",
     subject: "2 days remaining on your free trial",
     heading: "Only 2 days left before trial ends",
-    body: "Upgrade via Razorpay in your dashboard to keep billing active. Your historical records always remain exportable.",
+    body: "Upgrade via Cashfree in your dashboard to keep billing active. Your historical records always remain exportable.",
   },
   expired: {
     template: "trial_expired",

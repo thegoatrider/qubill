@@ -65,19 +65,28 @@ export function isServiceRoleConfigured(): boolean {
   return Boolean(key && !key.includes("YOUR_SUPABASE_SERVICE_ROLE_KEY"));
 }
 
-export function isRazorpayConfigured(): boolean {
-  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
-  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+export function isCashfreeConfigured(): boolean {
+  const clientId = process.env.CASHFREE_CLIENT_ID?.trim();
+  const clientSecret = process.env.CASHFREE_CLIENT_SECRET?.trim();
   return Boolean(
-    keyId &&
-      keySecret &&
-      !keyId.includes("REPLACE_ME") &&
-      !keySecret.includes("REPLACE_ME")
+    clientId &&
+      clientSecret &&
+      !clientId.includes("CF_SANDBOX_CLIENT_ID") &&
+      !clientSecret.includes("CF_SANDBOX_CLIENT_SECRET") &&
+      !clientId.includes("REPLACE_ME") &&
+      !clientSecret.includes("REPLACE_ME")
   );
 }
 
-export function isRazorpayLiveMode(): boolean {
-  return Boolean(process.env.RAZORPAY_KEY_ID?.trim().startsWith("rzp_live_"));
+export function isCashfreeProductionMode(): boolean {
+  const env = (
+    process.env.CASHFREE_ENV ??
+    process.env.NEXT_PUBLIC_CASHFREE_ENV ??
+    "sandbox"
+  )
+    .trim()
+    .toLowerCase();
+  return env === "production" || env === "prod";
 }
 
 export function isResendConfigured(): boolean {

@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/pricing.test.ts tests/gst.test.ts tests/razorpay.test.ts tests/licensing.test.ts tests/security.test.ts",
+    "test": "node --test tests/pricing.test.ts tests/gst.test.ts tests/cashfree.test.ts tests/licensing.test.ts tests/security.test.ts",
     "test:rls": "node --test tests/rls.test.ts",
     "licensing:keygen": "node scripts/generate-license-keys.mjs"
   },

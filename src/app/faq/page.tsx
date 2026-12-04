@@ -37,11 +37,11 @@ const FAQ_GROUPS = [
     ],
   },
   {
-    title: "Pricing, Razorpay & GST",
+    title: "Pricing, Cashfree & GST",
     items: [
       {
         q: "Which billing cycles are supported?",
-        a: "Monthly, Quarterly (save 10%), and Annual (save 20%) billing cycles are supported directly from your Owner Dashboard via Razorpay.",
+        a: "Monthly, Quarterly (save 10%), and Annual (save 20%) billing cycles are supported directly from your Owner Dashboard via Cashfree Payments.",
       },
       {
         q: "Do I get GST invoices for my subscription?",

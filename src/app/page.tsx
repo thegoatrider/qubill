@@ -82,9 +82,9 @@ const FAQS = [
       "You get a configurable grace period to renew without disrupting counter operations, and we never lock you out of exporting your historical invoices and GST reports.",
   },
   {
-    question: "How does Razorpay billing and GST invoicing work?",
+    question: "How does Cashfree billing and GST invoicing work?",
     answer:
-      "Choose monthly, quarterly, or annual plans right inside your Owner Dashboard. Every payment is verified server-side via Razorpay HMAC signatures and generates a GST-compliant invoice automatically.",
+      "Choose monthly, quarterly, or annual plans right inside your Owner Dashboard. Every payment is verified server-side via Cashfree PG API and HMAC webhooks, generating a GST-compliant invoice automatically.",
   },
 ];
 

@@ -1,6 +1,6 @@
 # Qubill — Commercial Restaurant Billing SaaS Platform
 
-Complete commercial SaaS website, centralized platform backend, customer management portal, licensing & payment APIs, and role-protected administration console built with **Next.js 16 (App Router) + TypeScript + Tailwind CSS + Supabase + Razorpay + Ed25519 Licensing**.
+Complete commercial SaaS website, centralized platform backend, customer management portal, licensing & payment APIs, and role-protected administration console built with **Next.js 16 (App Router) + TypeScript + Tailwind CSS + Supabase + Cashfree Payments + Ed25519 Licensing**.
 
 Designed for **one shared Supabase Auth identity, one multi-tenant Postgres database, and thousands of independent restaurant organizations** alongside the existing restaurant billing web application (`app.ourdomain.com`).
 
@@ -37,8 +37,8 @@ Designed for **one shared Supabase Auth identity, one multi-tenant Postgres data
    - `/dashboard/software` (Launch billing app, PWA install guide, live changelog)
    - `/dashboard/account` (Profile, password change, session control)
    - `/dashboard/support` (WhatsApp CTA + live support ticket submission & history)
-5. **Razorpay Payments & GST Invoicing**
-   - `POST /api/billing/create-order`, `POST /api/billing/verify-payment`, `POST /api/billing/cancel`, `POST /api/webhooks/razorpay` (timing-safe HMAC-SHA256 verification + `webhook_events` duplicate protection + configurable CGST/SGST/IGST invoices).
+5. **Cashfree Payments & GST Invoicing**
+   - `POST /api/billing/create-order`, `POST /api/billing/verify-payment`, `POST /api/billing/cancel`, `POST /api/webhooks/cashfree` (timing-safe Base64 HMAC-SHA256 `x-webhook-timestamp` + raw body verification, replay-window check, `webhook_events` duplicate protection, and configurable CGST/SGST/IGST invoices).
 6. **Asymmetric Ed25519 Software Licensing & Device APIs**
    - `GET /api/licensing/public-key`, `POST /api/devices/activate`, `POST /api/devices/[id]/revoke`, `POST /api/licensing/verify`.
    - Private key stays strictly server-side; `allow_data_export: true` is permanently enforced.
