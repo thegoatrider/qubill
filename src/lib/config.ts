@@ -32,7 +32,7 @@ export function getAppConfig(): AppConfig {
     supportEmail:
       process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() || "support@example.com",
     whatsappNumber: (
-      process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.trim() || "919999999999"
+      process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.trim() || "919993234987"
     ).replace(/\D/g, ""),
     whatsappMessage:
       process.env.NEXT_PUBLIC_WHATSAPP_MESSAGE?.trim() ||
