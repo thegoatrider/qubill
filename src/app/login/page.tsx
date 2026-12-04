@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 interface LoginPageProps {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; error?: string; verified?: string }>;
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
@@ -33,6 +33,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           appName={appName}
           nextPath={params.next}
           initialError={params.error}
+          initialVerified={params.verified === "1"}
         />
       </div>
     </div>

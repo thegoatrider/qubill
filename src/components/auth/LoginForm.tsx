@@ -10,9 +10,15 @@ interface LoginFormProps {
   appName: string;
   nextPath?: string;
   initialError?: string;
+  initialVerified?: boolean;
 }
 
-export function LoginForm({ appName, nextPath, initialError }: LoginFormProps) {
+export function LoginForm({
+  appName,
+  nextPath,
+  initialError,
+  initialVerified,
+}: LoginFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -24,7 +30,11 @@ export function LoginForm({ appName, nextPath, initialError }: LoginFormProps) {
       ? "That verification link has expired or was already used. Sign in below or request a new verification link."
       : null
   );
-  const [info, setInfo] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(
+    initialVerified
+      ? "Email verified successfully! You can log in now with your email and password."
+      : null
+  );
 
   const safeNext =
     nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
