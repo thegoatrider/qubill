@@ -29,6 +29,7 @@ export interface DashboardContext {
   invoices: Invoice[];
   appVersions: AppVersion[];
   tickets: SupportTicket[];
+  hasDownloadedSoftware: boolean;
 }
 
 export async function loadDashboardContext(): Promise<DashboardContext> {
@@ -78,6 +79,7 @@ export async function loadDashboardContext(): Promise<DashboardContext> {
     paymentsRes,
     invoicesRes,
     ticketsRes,
+    downloadsRes,
   ] = orgId
     ? await Promise.all([
         supabase.from("organizations").select("*").eq("id", orgId).maybeSingle(),
@@ -125,6 +127,11 @@ export async function loadDashboardContext(): Promise<DashboardContext> {
           .eq("organization_id", orgId)
           .order("created_at", { ascending: false })
           .limit(20),
+        supabase
+          .from("software_downloads")
+          .select("id")
+          .eq("organization_id", orgId)
+          .limit(1),
       ])
     : [
         { data: null },
@@ -136,12 +143,20 @@ export async function loadDashboardContext(): Promise<DashboardContext> {
         { data: [] },
         { data: [] },
         { data: [] },
+        { data: [] },
       ];
 
   const appVersions: AppVersion[] = (versionsRes.data ?? []).map((v) => ({
     ...v,
     changelog: Array.isArray(v.changelog) ? v.changelog.map(String) : [],
   }));
+
+  const devicesList = (devicesRes.data as Device[] | null) ?? [];
+  const hasDownloadedSoftware =
+    (!("error" in downloadsRes && downloadsRes.error) &&
+      Array.isArray(downloadsRes.data) &&
+      downloadsRes.data.length > 0) ||
+    devicesList.length > 0;
 
   return {
     userId: user.id,
@@ -152,10 +167,11 @@ export async function loadDashboardContext(): Promise<DashboardContext> {
     subscription: (subRes.data as Subscription | null) ?? null,
     legacyTrial: (trialRes.data as Trial | null) ?? null,
     license: (licenseRes.data as License | null) ?? null,
-    devices: (devicesRes.data as Device[] | null) ?? [],
+    devices: devicesList,
     payments: (paymentsRes.data as Payment[] | null) ?? [],
     invoices: (invoicesRes.data as Invoice[] | null) ?? [],
     appVersions,
     tickets: (ticketsRes.data as SupportTicket[] | null) ?? [],
+    hasDownloadedSoftware,
   };
 }

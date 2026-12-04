@@ -4,6 +4,9 @@ import {
   calculateGstPaise,
   formatPaise,
   generateInvoiceNumber,
+  getIndianStateName,
+  isValidGstin,
+  paiseToIndianWords,
 } from "../src/lib/gst.ts";
 
 describe("GST calculation & invoice helpers", () => {
@@ -31,5 +34,17 @@ describe("GST calculation & invoice helpers", () => {
     assert.equal(formatPaise(118000, "INR"), "₹1,180.00");
     const inv = generateInvoiceNumber(new Date("2026-12-03T00:00:00Z"), "424242");
     assert.equal(inv, "INV-202612-424242");
+  });
+
+  it("validates Indian GSTIN format, resolves state names, and formats paise into Indian words", () => {
+    assert.equal(isValidGstin("29ABCDE1234F1Z5"), true);
+    assert.equal(isValidGstin(""), true);
+    assert.equal(isValidGstin("INVALID123"), false);
+    assert.equal(getIndianStateName("29"), "Karnataka (29)");
+    assert.equal(
+      paiseToIndianWords(176882),
+      "Rupees One Thousand Seven Hundred Sixty Eight and Eighty Two Paise Only"
+    );
+    assert.equal(paiseToIndianWords(10000000), "Rupees One Lakh Only");
   });
 });

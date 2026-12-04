@@ -27,11 +27,11 @@ interface DashboardShellProps {
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/dashboard/profile", label: "Profile", icon: UserCog },
   { href: "/dashboard/subscription", label: "Subscription", icon: CreditCard },
   { href: "/dashboard/outlets", label: "Outlets", icon: Store },
   { href: "/dashboard/devices", label: "Devices", icon: MonitorSmartphone },
   { href: "/dashboard/software", label: "Software & PWA", icon: Download },
-  { href: "/dashboard/account", label: "Account", icon: UserCog },
   { href: "/dashboard/support", label: "Support", icon: HelpCircle },
 ];
 
@@ -47,7 +47,7 @@ export function DashboardShell({
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white print:hidden">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link
             href="/dashboard"
@@ -102,9 +102,15 @@ export function DashboardShell({
               </Link>
             ) : null}
 
-            <span className="hidden text-xs text-slate-500 md:inline">
-              {userEmail}
-            </span>
+            <Link
+              href="/dashboard/profile"
+              className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 py-1 pr-3 pl-1.5 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100 md:inline-flex"
+            >
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-bold text-white">
+                {userEmail.slice(0, 2).toUpperCase()}
+              </span>
+              <span className="max-w-[140px] truncate">{userEmail}</span>
+            </Link>
 
             <form action="/auth/signout" method="post">
               <button
@@ -145,7 +151,7 @@ export function DashboardShell({
       </header>
 
       <div className="mx-auto flex w-full max-w-7xl flex-1 gap-8 px-4 py-6 sm:px-6 lg:py-8">
-        <aside className="hidden w-56 shrink-0 lg:block">
+        <aside className="hidden w-56 shrink-0 lg:block print:hidden">
           <nav aria-label="Sidebar" className="sticky top-24 space-y-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;

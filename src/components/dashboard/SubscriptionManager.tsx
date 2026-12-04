@@ -1,8 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, CreditCard, FileText, Loader2, ShieldAlert } from "lucide-react";
+import {
+  Check,
+  CreditCard,
+  FileText,
+  Loader2,
+  Printer,
+  ShieldAlert,
+} from "lucide-react";
 import { formatPaise } from "@/lib/gst";
 import { formatCurrency, getCyclePriceSummary } from "@/lib/pricing";
 import type {
@@ -474,13 +482,22 @@ export function SubscriptionManager({
                       GST {inv.gst_rate_percent}% ({formatPaise(inv.tax_paise, inv.currency)})
                     </p>
                   </div>
-                  <div className="text-right">
-                    <p className="font-semibold text-slate-900">
-                      {formatPaise(inv.total_paise, inv.currency)}
-                    </p>
-                    <span className="capitalize text-emerald-700">
-                      {inv.status}
-                    </span>
+                  <div className="flex items-center gap-3 text-right">
+                    <div>
+                      <p className="font-semibold text-slate-900">
+                        {formatPaise(inv.total_paise, inv.currency)}
+                      </p>
+                      <span className="capitalize text-emerald-700">
+                        {inv.status}
+                      </span>
+                    </div>
+                    <Link
+                      href={`/dashboard/invoices/${inv.id}`}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Printer className="h-3 w-3" />
+                      <span>PDF</span>
+                    </Link>
                   </div>
                 </li>
               ))}

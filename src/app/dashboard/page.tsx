@@ -9,6 +9,7 @@ import {
   Store,
   User,
 } from "lucide-react";
+import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
 import { getAppConfig } from "@/lib/config";
 import { loadDashboardContext } from "@/lib/dashboard-data";
 import { calculateTrialCountdown } from "@/lib/pricing";
@@ -59,6 +60,17 @@ export default async function DashboardOverviewPage() {
 
   const activeDevices = ctx.devices.filter((d) => d.status === "active");
   const activeOutlets = ctx.outlets.filter((o) => (o.status ?? "active") === "active");
+  const orgSettings =
+    ctx.organization?.settings && typeof ctx.organization.settings === "object"
+      ? ctx.organization.settings
+      : {};
+  const hasBusinessProfile = Boolean(
+    ctx.organization?.gstin?.trim() ||
+      (typeof orgSettings.billing_address === "string" &&
+        orgSettings.billing_address.trim().length > 0) ||
+      (typeof orgSettings.fssai_number === "string" &&
+        orgSettings.fssai_number.trim().length > 0)
+  );
 
   const statusLabel =
     sub?.status === "active"
@@ -105,6 +117,14 @@ export default async function DashboardOverviewPage() {
           </Link>
         </div>
       </div>
+
+      {/* Guided Onboarding Checklist */}
+      <OnboardingChecklist
+        hasOutlet={activeOutlets.length > 0}
+        hasBusinessProfile={hasBusinessProfile}
+        hasDownloadedSoftware={ctx.hasDownloadedSoftware}
+        hasActiveDevice={activeDevices.length > 0}
+      />
 
       {/* Real KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

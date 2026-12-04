@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { ReceiptText } from "lucide-react";
+import { NavbarAuthMenu } from "@/components/NavbarAuthMenu";
 import { getAppConfig } from "@/lib/config";
 
 export function Navbar() {
-  const { appName } = getAppConfig();
+  const { appName, billingAppUrl } = getAppConfig();
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur">
@@ -42,20 +43,7 @@ export function Navbar() {
           </Link>
         </nav>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <Link
-            href="/login"
-            className="inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
-          >
-            Log in
-          </Link>
-          <Link
-            href="/signup"
-            className="inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-600 px-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 sm:px-4"
-          >
-            Get Started
-          </Link>
-        </div>
+        <NavbarAuthMenu billingAppUrl={billingAppUrl} />
       </div>
     </header>
   );
