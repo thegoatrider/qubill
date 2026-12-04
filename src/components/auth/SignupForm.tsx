@@ -13,7 +13,7 @@ interface SignupFormProps {
 
 export function SignupForm({ appName, initialPlan }: SignupFormProps) {
   const router = useRouter();
-  const [step, setStep] = useState<"details" | "otp">("details");
+  const [step, setStep] = useState<"details" | "verify_email">("details");
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -24,7 +24,6 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
   const [outletName, setOutletName] = useState("Main Outlet");
   const [outletCity, setOutletCity] = useState("");
 
-  const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,9 +109,9 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
         return;
       }
 
-      setStep("otp");
+      setStep("verify_email");
       setInfo(
-        `We sent a verification code to ${email.trim().toLowerCase()}. Enter it below (or click the confirmation link in your email) to activate your account.`
+        `We sent a verification link to ${email.trim().toLowerCase()}. Open your inbox and click the link to activate your account.`
       );
     } catch (err) {
       setError(
@@ -125,46 +124,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
     }
   }
 
-  async function handleVerifyOtp(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-    setInfo(null);
-
-    const token = otp.replace(/\s+/g, "");
-    if (token.length < 6) {
-      setError("Please enter the verification code from your email.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const supabase = createClient();
-      const { error: verifyError } = await supabase.auth.verifyOtp({
-        email: email.trim().toLowerCase(),
-        token,
-        type: "signup",
-      });
-
-      if (verifyError) {
-        setError(verifyError.message);
-        return;
-      }
-
-      await finalizeProvisioning();
-      router.replace("/dashboard");
-      router.refresh();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Verification failed. Please check the code and try again."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleResendOtp() {
+  async function handleResendVerification() {
     setError(null);
     setInfo(null);
     setResending(true);
@@ -173,36 +133,42 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
       const { error: resendError } = await supabase.auth.resend({
         type: "signup",
         email: email.trim().toLowerCase(),
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
       });
       if (resendError) {
         setError(resendError.message);
       } else {
-        setInfo("A fresh verification code has been sent to your email.");
+        setInfo("A fresh verification link has been sent to your email.");
       }
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not resend verification code."
+        err instanceof Error
+          ? err.message
+          : "Could not resend verification email."
       );
     } finally {
       setResending(false);
     }
   }
 
-  if (step === "otp") {
+  if (step === "verify_email") {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
           <MailCheck className="h-6 w-6" aria-hidden="true" />
         </div>
         <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
-          Verify your email
+          Check your email
         </h1>
         <p className="mt-1.5 text-sm text-slate-600">
-          Enter the email OTP code sent to{" "}
+          We sent a verification link to{" "}
           <span className="font-semibold text-slate-900">
             {email.trim().toLowerCase()}
           </span>
-          .
+          . Click the link in that email to verify your account and open your
+          dashboard.
         </p>
 
         {error ? (
@@ -220,57 +186,34 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
           </div>
         ) : null}
 
-        <form onSubmit={handleVerifyOtp} className="mt-6 space-y-4">
-          <div>
-            <label
-              htmlFor="otp"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Email OTP code
-            </label>
-            <input
-              id="otp"
-              name="otp"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-              maxLength={8}
-              value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              placeholder="123456"
-              className="mt-1.5 block w-full rounded-xl border border-slate-300 px-4 py-3 text-center font-mono text-xl tracking-[0.35em] text-slate-900 placeholder:tracking-normal placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
-          >
-            {loading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                <span>Verifying...</span>
-              </>
-            ) : (
-              <>
-                <span>Verify & open dashboard</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </>
-            )}
-          </button>
-        </form>
-
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <div className="mt-6 space-y-3">
           <button
             type="button"
             disabled={resending}
-            onClick={handleResendOtp}
-            className="font-semibold text-emerald-700 hover:text-emerald-800 disabled:opacity-50"
+            onClick={handleResendVerification}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
           >
-            {resending ? "Resending..." : "Resend code"}
+            {resending ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>Resending...</span>
+              </>
+            ) : (
+              <span>Resend verification link</span>
+            )}
           </button>
+
+          <Link
+            href="/login"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            <span>Already verified? Log in</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+
+        <div className="mt-5 flex items-center justify-between text-xs text-slate-600">
+          <span className="text-slate-500">Check spam/junk if not visible.</span>
           <button
             type="button"
             onClick={() => {
@@ -278,7 +221,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
               setError(null);
               setInfo(null);
             }}
-            className="text-slate-500 hover:text-slate-800"
+            className="font-semibold text-slate-600 hover:text-slate-900"
           >
             Change email
           </button>

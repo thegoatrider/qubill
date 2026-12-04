@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 interface LoginPageProps {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
@@ -29,7 +29,11 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <span className="text-lg">{appName}</span>
         </Link>
 
-        <LoginForm appName={appName} nextPath={params.next} />
+        <LoginForm
+          appName={appName}
+          nextPath={params.next}
+          initialError={params.error}
+        />
       </div>
     </div>
   );
