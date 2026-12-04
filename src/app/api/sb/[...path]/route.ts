@@ -88,6 +88,19 @@ async function proxyToSupabase(
     }
     responseHeaders.set("cache-control", "no-store");
 
+    const isNullBodyStatus =
+      upstream.status === 204 ||
+      upstream.status === 205 ||
+      upstream.status === 304 ||
+      method === "HEAD";
+
+    if (isNullBodyStatus) {
+      return new NextResponse(null, {
+        status: upstream.status,
+        headers: responseHeaders,
+      });
+    }
+
     const responseBody = await upstream.arrayBuffer();
     return new NextResponse(responseBody, {
       status: upstream.status,
