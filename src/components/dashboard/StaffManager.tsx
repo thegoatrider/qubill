@@ -25,9 +25,10 @@ interface StaffManagerProps {
 
 const ROLE_DESCRIPTIONS: Record<Exclude<OrgRole, "owner">, string> = {
   admin: "Full settings, billing, outlets, and staff access",
-  manager: "Manage outlets, reports, menu & counter operations",
-  cashier: "POS billing, KOTs, receipts, and shift closing",
-  staff: "Order taking, kitchen display, and basic counter access",
+  manager: "POS, KDS, outlets, daily reports & menu operations",
+  cashier: "POS Only — billing, KOTs, receipts & shift closing",
+  kitchen: "KDS Only — Kitchen Display System & order prep queue",
+  staff: "Basic counter & order-taking access",
 };
 
 export function StaffManager({
@@ -232,7 +233,8 @@ export function StaffManager({
                 }
                 className="mt-1 block min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
               >
-                <option value="cashier">Cashier</option>
+                <option value="cashier">Cashier (POS Only)</option>
+                <option value="kitchen">Kitchen (KDS Only)</option>
                 <option value="manager">Manager</option>
                 <option value="staff">Staff</option>
                 <option value="admin">Admin</option>
@@ -325,7 +327,8 @@ export function StaffManager({
                       >
                         <option value="admin">Admin</option>
                         <option value="manager">Manager</option>
-                        <option value="cashier">Cashier</option>
+                        <option value="cashier">Cashier (POS Only)</option>
+                        <option value="kitchen">Kitchen (KDS Only)</option>
                         <option value="staff">Staff</option>
                       </select>
 

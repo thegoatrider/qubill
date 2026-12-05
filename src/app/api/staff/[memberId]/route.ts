@@ -8,6 +8,7 @@ const ALLOWED_STAFF_ROLES: Exclude<OrgRole, "owner">[] = [
   "admin",
   "manager",
   "cashier",
+  "kitchen",
   "staff",
 ];
 

@@ -10,6 +10,7 @@ const ALLOWED_STAFF_ROLES: Exclude<OrgRole, "owner">[] = [
   "admin",
   "manager",
   "cashier",
+  "kitchen",
   "staff",
 ];
 
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
 
   if (!ALLOWED_STAFF_ROLES.includes(role)) {
     return NextResponse.json(
-      { error: "Role must be admin, manager, cashier, or staff." },
+      { error: "Role must be admin, manager, cashier, kitchen, or staff." },
       { status: 400 }
     );
   }

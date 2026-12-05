@@ -25,15 +25,33 @@ alter table public.webhook_events
   alter column provider set default 'razorpay';
 
 -- ---------------------------------------------------------------------------
--- 2. Role-Based Staff Invitations (owner/admin invite manager/cashier/staff)
+-- 2. Role-Based Staff Invitations (owner/admin invite manager/cashier/kitchen/staff)
 -- ---------------------------------------------------------------------------
+do $$
+declare
+  v_constraint text;
+begin
+  select conname into v_constraint
+  from pg_constraint
+  where conrelid = 'public.organization_members'::regclass
+    and contype = 'c'
+    and pg_get_constraintdef(oid) ilike '%role%';
+  if v_constraint is not null then
+    execute format('alter table public.organization_members drop constraint %I', v_constraint);
+  end if;
+end $$;
+
+alter table public.organization_members
+  add constraint organization_members_role_check
+  check (role in ('owner', 'admin', 'manager', 'cashier', 'kitchen', 'staff'));
+
 create table if not exists public.staff_invitations (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,
   outlet_id uuid references public.outlets(id) on delete set null,
   email text not null check (char_length(trim(email)) > 0),
   full_name text not null default '',
-  role text not null default 'cashier' check (role in ('admin', 'manager', 'cashier', 'staff')),
+  role text not null default 'cashier' check (role in ('admin', 'manager', 'cashier', 'kitchen', 'staff')),
   status text not null default 'pending' check (status in ('pending', 'accepted', 'revoked')),
   invited_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),

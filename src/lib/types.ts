@@ -8,7 +8,13 @@ export type SubscriptionStatus =
   | "expired"
   | "complimentary";
 
-export type OrgRole = "owner" | "admin" | "manager" | "cashier" | "staff";
+export type OrgRole =
+  | "owner"
+  | "admin"
+  | "manager"
+  | "cashier"
+  | "kitchen"
+  | "staff";
 
 export interface Profile {
   id: string;
