@@ -14,6 +14,7 @@ import {
   Shield,
   Store,
   UserCog,
+  Users,
 } from "lucide-react";
 
 interface DashboardShellProps {
@@ -22,6 +23,7 @@ interface DashboardShellProps {
   userEmail: string;
   billingAppUrl: string;
   isPlatformAdmin: boolean;
+  softwareAccessAllowed: boolean;
   children: React.ReactNode;
 }
 
@@ -30,6 +32,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/profile", label: "Profile", icon: UserCog },
   { href: "/dashboard/subscription", label: "Subscription", icon: CreditCard },
   { href: "/dashboard/outlets", label: "Outlets", icon: Store },
+  { href: "/dashboard/staff", label: "Staff & Roles", icon: Users },
   { href: "/dashboard/devices", label: "Devices", icon: MonitorSmartphone },
   { href: "/dashboard/software", label: "Software & PWA", icon: Download },
   { href: "/dashboard/support", label: "Support", icon: HelpCircle },
@@ -41,6 +44,7 @@ export function DashboardShell({
   userEmail,
   billingAppUrl,
   isPlatformAdmin,
+  softwareAccessAllowed,
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
@@ -67,30 +71,39 @@ export function DashboardShell({
           </Link>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <a
-              href={billingAppUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => {
-                try {
-                  void fetch("/api/downloads/track", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    keepalive: true,
-                    body: JSON.stringify({
-                      eventType: "app_launch",
-                      sourcePage: "/dashboard",
-                    }),
-                  });
-                } catch {
-                  // Non-blocking telemetry
-                }
-              }}
-              className="hidden min-h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-700 sm:inline-flex"
-            >
-              <span>Open Billing App</span>
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
+            {softwareAccessAllowed ? (
+              <a
+                href={billingAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  try {
+                    void fetch("/api/downloads/track", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      keepalive: true,
+                      body: JSON.stringify({
+                        eventType: "app_launch",
+                        sourcePage: "/dashboard",
+                      }),
+                    });
+                  } catch {
+                    // Non-blocking telemetry
+                  }
+                }}
+                className="hidden min-h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-700 sm:inline-flex"
+              >
+                <span>Open Billing App</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            ) : (
+              <Link
+                href="/dashboard/subscription"
+                className="hidden min-h-9 items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 sm:inline-flex"
+              >
+                <span>Upgrade to Unlock POS</span>
+              </Link>
+            )}
 
             {isPlatformAdmin ? (
               <Link

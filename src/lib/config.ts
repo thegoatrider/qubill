@@ -65,6 +65,21 @@ export function isServiceRoleConfigured(): boolean {
   return Boolean(key && !key.includes("YOUR_SUPABASE_SERVICE_ROLE_KEY"));
 }
 
+export function isRazorpayConfigured(): boolean {
+  const keyId = (
+    process.env.RAZORPAY_KEY_ID ??
+    process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ??
+    ""
+  ).trim();
+  const keySecret = (process.env.RAZORPAY_KEY_SECRET ?? "").trim();
+  return Boolean(
+    keyId &&
+      keySecret &&
+      !keyId.includes("REPLACE_ME") &&
+      !keySecret.includes("REPLACE_ME")
+  );
+}
+
 export function isCashfreeConfigured(): boolean {
   const clientId = process.env.CASHFREE_CLIENT_ID?.trim();
   const clientSecret = process.env.CASHFREE_CLIENT_SECRET?.trim();

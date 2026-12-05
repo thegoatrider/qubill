@@ -1,15 +1,11 @@
 import { NextResponse } from "next/server";
 import { recordAuditLog } from "@/lib/audit";
 import { getRequestUser, verifyOrgMembership } from "@/lib/auth-server";
-import { createCashfreeOrder } from "@/lib/cashfree";
-import {
-  getAppConfig,
-  isCashfreeConfigured,
-  isCashfreeProductionMode,
-} from "@/lib/config";
+import { getAppConfig, isRazorpayConfigured } from "@/lib/config";
 import { calculateGstPaise } from "@/lib/gst";
 import { getCyclePriceSummary } from "@/lib/pricing";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { createRazorpayOrder, getRazorpayCredentials } from "@/lib/razorpay";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { BillingCycle } from "@/lib/types";
 
@@ -31,12 +27,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (!isCashfreeConfigured()) {
+  if (!isRazorpayConfigured()) {
     return NextResponse.json(
       {
         error:
-          "Cashfree credentials (CASHFREE_CLIENT_ID, CASHFREE_CLIENT_SECRET) are not configured on the server yet.",
-        code: "CASHFREE_NOT_CONFIGURED",
+          "Online payments are temporarily unavailable. Please contact support to activate your plan.",
+        code: "PAYMENTS_UNAVAILABLE",
       },
       { status: 503 }
     );
@@ -109,8 +105,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { sellerStateCode, gstRatePercent, siteUrl } = getAppConfig();
-    const requestOrigin = new URL(request.url).origin || siteUrl;
+    const { sellerStateCode, gstRatePercent } = getAppConfig();
     const priceSummary = getCyclePriceSummary(plan, billingCycle);
     const gst = calculateGstPaise(
       priceSummary.totalPrice,
@@ -119,24 +114,19 @@ export async function POST(request: Request) {
       org.state_code || sellerStateCode
     );
 
-    const orderId = `qb_${organizationId.slice(0, 8)}_${Date.now()}`;
-    const order = await createCashfreeOrder({
-      orderId,
+    const receipt = `qb_${organizationId.slice(0, 8)}_${Date.now()}`;
+    const order = await createRazorpayOrder({
+      receipt,
       amountPaise: gst.totalPaise,
       currency: plan.currency || "INR",
-      customerId: user.id,
-      customerName: profile?.full_name || org.name,
-      customerEmail: org.billing_email || user.email || "owner@example.com",
-      customerPhone: profile?.phone || org.phone || "9999999999",
-      returnUrl: `${requestOrigin}/dashboard/subscription?order_id={order_id}`,
-      notifyUrl: `${requestOrigin}/api/webhooks/cashfree`,
-      orderNote: `${plan.name} (${billingCycle}) — ${org.name}`,
-      orderTags: {
+      notes: {
         organization_id: organizationId,
         plan_slug: plan.slug,
         billing_cycle: billingCycle,
       },
     });
+
+    const { keyId } = getRazorpayCredentials();
 
     const { data: paymentRow, error: payErr } = await admin
       .from("payments")
@@ -145,11 +135,9 @@ export async function POST(request: Request) {
         subscription_id: sub?.id ?? null,
         plan_slug: plan.slug,
         billing_cycle: billingCycle,
-        provider: "cashfree",
-        cashfree_order_id: order.order_id,
-        cashfree_cf_order_id: String(order.cf_order_id),
-        cashfree_payment_session_id: order.payment_session_id,
-        currency: order.order_currency || "INR",
+        provider: "razorpay",
+        razorpay_order_id: order.id,
+        currency: order.currency || "INR",
         subtotal_paise: gst.subtotalPaise,
         tax_paise: gst.taxPaise,
         amount_paise: gst.totalPaise,
@@ -171,12 +159,11 @@ export async function POST(request: Request) {
     await recordAuditLog({
       actorUserId: user.id,
       organizationId,
-      action: "billing.cashfree_order_created",
+      action: "billing.razorpay_order_created",
       resourceType: "payment",
       resourceId: paymentRow.id,
       metadata: {
-        cashfree_order_id: order.order_id,
-        cf_order_id: order.cf_order_id,
+        razorpay_order_id: order.id,
         plan_slug: plan.slug,
         billing_cycle: billingCycle,
         amount_paise: gst.totalPaise,
@@ -185,14 +172,15 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({
-      orderId: order.order_id,
-      cfOrderId: order.cf_order_id,
-      paymentSessionId: order.payment_session_id,
-      mode: isCashfreeProductionMode() ? "production" : "sandbox",
+      keyId,
+      orderId: order.id,
       amountPaise: gst.totalPaise,
-      currency: order.order_currency || "INR",
+      currency: order.currency || "INR",
       planName: plan.name,
       organizationName: org.name,
+      customerName: profile?.full_name || org.name,
+      customerEmail: org.billing_email || user.email || "",
+      customerPhone: profile?.phone || org.phone || "",
       gst,
     });
   } catch (err) {

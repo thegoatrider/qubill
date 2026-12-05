@@ -6,6 +6,7 @@ import { buildBillingCorsHeaders } from "@/lib/cors";
 import {
   evaluateEntitlement,
   getConfiguredSigningKeys,
+  hasActiveSoftwareAccess,
   signLicensePayload,
   type LicenseTokenPayload,
 } from "@/lib/licensing";
@@ -121,14 +122,24 @@ export async function POST(request: Request) {
       gracePeriodDays: license.grace_period_days,
     });
 
-    if (!evaluation.canBill) {
+    const access = hasActiveSoftwareAccess({
+      orgStatus: org.status,
+      subscriptionStatus: sub?.status ?? null,
+      trialEndsAt: sub?.trial_ends_at ?? null,
+      currentPeriodEnd: sub?.current_period_end ?? null,
+      licenseStatus: license.status,
+      licenseExpiresAt: license.expires_at,
+    });
+
+    if (!evaluation.canBill || !access.allowed) {
       return NextResponse.json(
         {
           error:
-            "Your trial or subscription has expired. Upgrade to activate billing devices. Historical data export remains available.",
+            "Your 45-day free trial or subscription has ended. Please subscribe to activate billing devices.",
           entitlement: evaluation,
+          requiresPayment: true,
         },
-        { status: 402 }
+        { status: 402, headers }
       );
     }
 

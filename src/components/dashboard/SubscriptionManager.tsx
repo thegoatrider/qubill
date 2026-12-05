@@ -1,16 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Check,
-  CreditCard,
-  FileText,
-  Loader2,
-  Printer,
-  ShieldAlert,
-} from "lucide-react";
+import { Check, CreditCard, FileText, Loader2, Printer } from "lucide-react";
 import { formatPaise } from "@/lib/gst";
 import { formatCurrency, getCyclePriceSummary } from "@/lib/pricing";
 import type {
@@ -21,41 +14,59 @@ import type {
   Subscription,
 } from "@/lib/types";
 
+interface RazorpaySuccessResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  prefill?: {
+    name?: string;
+    email?: string;
+    contact?: string;
+  };
+  theme?: {
+    color?: string;
+  };
+  handler: (response: RazorpaySuccessResponse) => void | Promise<void>;
+  modal?: {
+    ondismiss?: () => void;
+  };
+}
+
 declare global {
   interface Window {
-    Cashfree?: (config: { mode: "sandbox" | "production" }) => {
-      checkout: (options: {
-        paymentSessionId: string;
-        redirectTarget?: "_self" | "_blank" | "_modal";
-        returnUrl?: string;
-      }) => Promise<{
-        error?: { message?: string };
-        redirect?: boolean;
-        paymentDetails?: unknown;
-      }>;
+    Razorpay?: new (options: RazorpayOptions) => {
+      open: () => void;
     };
   }
 }
 
 interface SubscriptionManagerProps {
+  appName: string;
   organizationId: string;
   subscription: Subscription | null;
   plans: Plan[];
   payments: Payment[];
   invoices: Invoice[];
-  cashfreeConfigured: boolean;
-  cashfreeProductionMode: boolean;
-  returnedOrderId?: string;
+  paymentsAvailable: boolean;
 }
 
-function loadCashfreeScript(): Promise<boolean> {
+function loadRazorpayScript(): Promise<boolean> {
   return new Promise((resolve) => {
-    if (typeof window !== "undefined" && window.Cashfree) {
+    if (typeof window !== "undefined" && window.Razorpay) {
       resolve(true);
       return;
     }
     const script = document.createElement("script");
-    script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.onload = () => resolve(true);
     script.onerror = () => resolve(false);
     document.body.appendChild(script);
@@ -63,14 +74,13 @@ function loadCashfreeScript(): Promise<boolean> {
 }
 
 export function SubscriptionManager({
+  appName,
   organizationId,
   subscription,
   plans,
   payments,
   invoices,
-  cashfreeConfigured,
-  cashfreeProductionMode,
-  returnedOrderId,
+  paymentsAvailable,
 }: SubscriptionManagerProps) {
   const router = useRouter();
   const [cycle, setCycle] = useState<BillingCycle>(
@@ -81,31 +91,33 @@ export function SubscriptionManager({
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const verifiedOrderRef = useRef<string | null>(null);
 
-  async function verifyOrderServerSide(orderId: string) {
+  async function verifyPaymentServerSide(rzpResponse: RazorpaySuccessResponse) {
     setError(null);
     setVerifying(true);
     try {
       const verifyRes = await fetch("/api/billing/verify-payment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organizationId, orderId }),
+        body: JSON.stringify({
+          organizationId,
+          razorpayOrderId: rzpResponse.razorpay_order_id,
+          razorpayPaymentId: rzpResponse.razorpay_payment_id,
+          razorpaySignature: rzpResponse.razorpay_signature,
+        }),
       });
       const verifyData = await verifyRes.json();
       if (!verifyRes.ok) {
         setError(
-          verifyData.error ||
-            "Payment verification did not complete on the server."
+          verifyData.error || "Could not confirm your payment. Please contact support."
         );
         return;
       }
       setNotice(
         verifyData.alreadyProcessed
-          ? "Payment already confirmed and subscription is active."
-          : `Payment confirmed via Cashfree! Invoice ${verifyData.invoiceNumber} issued and subscription activated.`
+          ? "Payment already confirmed and your subscription is active."
+          : `Payment confirmed! Tax invoice ${verifyData.invoiceNumber} has been issued and your Qubilling access is active.`
       );
-      router.replace("/dashboard/subscription");
       router.refresh();
     } catch (err) {
       setError(
@@ -115,17 +127,6 @@ export function SubscriptionManager({
       setVerifying(false);
     }
   }
-
-  useEffect(() => {
-    if (
-      returnedOrderId &&
-      verifiedOrderRef.current !== returnedOrderId
-    ) {
-      verifiedOrderRef.current = returnedOrderId;
-      void verifyOrderServerSide(returnedOrderId);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [returnedOrderId]);
 
   async function handleCheckout(planSlug: string) {
     setError(null);
@@ -145,33 +146,44 @@ export function SubscriptionManager({
       const orderData = await orderRes.json();
 
       if (!orderRes.ok) {
-        setError(orderData.error || "Unable to create Cashfree order.");
+        setError(
+          orderData.error || "Unable to start checkout right now. Please try again."
+        );
         return;
       }
 
-      const loaded = await loadCashfreeScript();
-      if (!loaded || !window.Cashfree) {
-        setError("Failed to load Cashfree Checkout SDK.");
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) {
+        setError("Unable to load payment checkout. Please check your connection and try again.");
         return;
       }
 
-      const cashfree = window.Cashfree({
-        mode: orderData.mode === "production" ? "production" : "sandbox",
+      const razorpay = new window.Razorpay({
+        key: orderData.keyId,
+        amount: orderData.amountPaise,
+        currency: orderData.currency || "INR",
+        name: appName,
+        description: `${orderData.planName} (${cycle}) — ${orderData.organizationName}`,
+        order_id: orderData.orderId,
+        prefill: {
+          name: orderData.customerName || "",
+          email: orderData.customerEmail || "",
+          contact: orderData.customerPhone || "",
+        },
+        theme: {
+          color: "#059669",
+        },
+        handler: async (response) => {
+          await verifyPaymentServerSide(response);
+        },
+        modal: {
+          ondismiss: () => {
+            setLoadingPlan(null);
+          },
+        },
       });
 
-      const result = await cashfree.checkout({
-        paymentSessionId: orderData.paymentSessionId,
-        redirectTarget: "_modal",
-      });
-
-      if (result.error) {
-        setError(result.error.message || "Cashfree checkout was cancelled.");
-        return;
-      }
-
-      if (result.paymentDetails) {
-        await verifyOrderServerSide(orderData.orderId);
-      }
+      razorpay.open();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unexpected checkout error."
@@ -197,13 +209,16 @@ export function SubscriptionManager({
         return;
       }
       setNotice(
-        "Renewal cancelled. Your access continues until the end of the current billing period."
+        "Auto-renewal cancelled. Your access continues until the end of the current billing period."
       );
       router.refresh();
     } finally {
       setCancelling(false);
     }
   }
+
+  const isExpiredOrUnpaid =
+    subscription?.status === "expired" || subscription?.status === "cancelled";
 
   return (
     <div className="space-y-6">
@@ -215,7 +230,13 @@ export function SubscriptionManager({
               <h2 className="text-base font-bold text-slate-900">
                 Current Subscription
               </h2>
-              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold capitalize text-emerald-800">
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                  isExpiredOrUnpaid
+                    ? "bg-red-100 text-red-800"
+                    : "bg-emerald-100 text-emerald-800"
+                }`}
+              >
                 {subscription?.status ?? "trialing"}
               </span>
             </div>
@@ -229,7 +250,9 @@ export function SubscriptionManager({
                 {subscription?.billing_cycle ?? "monthly"}
               </span>
               {subscription?.current_period_end
-                ? ` · Current period ends ${new Date(subscription.current_period_end).toLocaleDateString("en-IN")}`
+                ? ` · ${
+                    subscription.status === "trialing" ? "Trial ends" : "Valid until"
+                  } ${new Date(subscription.current_period_end).toLocaleDateString("en-IN")}`
                 : ""}
             </p>
             {subscription?.cancel_at_period_end ? (
@@ -251,30 +274,10 @@ export function SubscriptionManager({
           ) : null}
         </div>
 
-        {!cashfreeConfigured ? (
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              Cashfree credentials are not yet configured in environment
-              variables. Server-side order creation, verification, and{" "}
-              <code>/api/webhooks/cashfree</code> HMAC signature verification
-              are ready — add <code>CASHFREE_CLIENT_ID</code> and{" "}
-              <code>CASHFREE_CLIENT_SECRET</code> to enable sandbox/live
-              checkout.
-            </span>
-          </div>
-        ) : !cashfreeProductionMode ? (
-          <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900">
-            Running in <strong>Cashfree Sandbox Mode</strong>. Every payment is
-            verified server-side against Cashfree PG API and webhooks before
-            activating entitlements.
-          </div>
-        ) : null}
-
         {verifying ? (
           <div className="mt-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
             <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
-            <span>Confirming payment status with Cashfree...</span>
+            <span>Confirming your payment and activating your plan...</span>
           </div>
         ) : null}
 
@@ -299,11 +302,11 @@ export function SubscriptionManager({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Upgrade or Switch Plan
+              Choose or Upgrade Your Plan
             </h2>
             <p className="text-xs text-slate-500">
-              Prices fetched live from database · Applicable GST calculated
-              server-side
+              Instant activation · GST tax invoice issued automatically after
+              payment
             </p>
           </div>
 
@@ -373,30 +376,39 @@ export function SubscriptionManager({
                   ))}
                 </ul>
 
-                <button
-                  type="button"
-                  disabled={loadingPlan === plan.slug || isCurrent}
-                  onClick={() => handleCheckout(plan.slug)}
-                  className={`mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition disabled:opacity-50 ${
-                    plan.is_popular
-                      ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                      : "bg-slate-900 text-white hover:bg-slate-800"
-                  }`}
-                >
-                  {loadingPlan === plan.slug ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Opening Cashfree...</span>
-                    </>
-                  ) : isCurrent ? (
-                    <span>Current plan</span>
-                  ) : (
-                    <>
-                      <CreditCard className="h-3.5 w-3.5" />
-                      <span>Pay with Cashfree</span>
-                    </>
-                  )}
-                </button>
+                {paymentsAvailable ? (
+                  <button
+                    type="button"
+                    disabled={loadingPlan === plan.slug || isCurrent}
+                    onClick={() => handleCheckout(plan.slug)}
+                    className={`mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition disabled:opacity-50 ${
+                      plan.is_popular
+                        ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                        : "bg-slate-900 text-white hover:bg-slate-800"
+                    }`}
+                  >
+                    {loadingPlan === plan.slug ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Opening Checkout...</span>
+                      </>
+                    ) : isCurrent ? (
+                      <span>Current plan</span>
+                    ) : (
+                      <>
+                        <CreditCard className="h-3.5 w-3.5" />
+                        <span>Subscribe &amp; Pay</span>
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <Link
+                    href="/dashboard/support"
+                    className="mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  >
+                    Contact Support to Activate
+                  </Link>
+                )}
               </div>
             );
           })}
@@ -410,7 +422,7 @@ export function SubscriptionManager({
           {payments.length === 0 ? (
             <p className="mt-3 text-sm text-slate-500">
               No payments recorded yet. Choose a plan above to activate paid
-              billing via Cashfree.
+              billing.
             </p>
           ) : (
             <div className="mt-4 overflow-x-auto">
@@ -463,8 +475,7 @@ export function SubscriptionManager({
           </div>
           {invoices.length === 0 ? (
             <p className="mt-3 text-sm text-slate-500">
-              GST tax invoices are generated automatically after each verified
-              payment.
+              GST tax invoices are generated automatically after each payment.
             </p>
           ) : (
             <ul className="mt-4 divide-y divide-slate-100 text-xs">

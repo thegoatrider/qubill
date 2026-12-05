@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
 import { SubscriptionManager } from "@/components/dashboard/SubscriptionManager";
-import {
-  isCashfreeConfigured,
-  isCashfreeProductionMode,
-} from "@/lib/config";
+import { getAppConfig, isRazorpayConfigured } from "@/lib/config";
 import { loadDashboardContext } from "@/lib/dashboard-data";
 import { getActivePlans } from "@/lib/plans";
 
@@ -13,17 +10,11 @@ export const metadata: Metadata = {
   title: "Subscription & Billing",
 };
 
-interface SubscriptionPageProps {
-  searchParams: Promise<{ order_id?: string }>;
-}
-
-export default async function SubscriptionPage({
-  searchParams,
-}: SubscriptionPageProps) {
-  const [ctx, { plans }, params] = await Promise.all([
+export default async function SubscriptionPage() {
+  const { appName } = getAppConfig();
+  const [ctx, { plans }] = await Promise.all([
     loadDashboardContext(),
     getActivePlans(),
-    searchParams,
   ]);
 
   return (
@@ -39,14 +30,13 @@ export default async function SubscriptionPage({
 
       {ctx.organization ? (
         <SubscriptionManager
+          appName={appName}
           organizationId={ctx.organization.id}
           subscription={ctx.subscription}
           plans={plans}
           payments={ctx.payments}
           invoices={ctx.invoices}
-          cashfreeConfigured={isCashfreeConfigured()}
-          cashfreeProductionMode={isCashfreeProductionMode()}
-          returnedOrderId={params.order_id}
+          paymentsAvailable={isRazorpayConfigured()}
         />
       ) : (
         <p className="text-sm text-slate-600">Organization not found.</p>

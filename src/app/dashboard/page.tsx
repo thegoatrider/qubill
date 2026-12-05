@@ -12,6 +12,7 @@ import {
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
 import { getAppConfig } from "@/lib/config";
 import { loadDashboardContext } from "@/lib/dashboard-data";
+import { hasActiveSoftwareAccess } from "@/lib/licensing";
 import { calculateTrialCountdown } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
@@ -60,6 +61,15 @@ export default async function DashboardOverviewPage() {
 
   const activeDevices = ctx.devices.filter((d) => d.status === "active");
   const activeOutlets = ctx.outlets.filter((o) => (o.status ?? "active") === "active");
+  const access = hasActiveSoftwareAccess({
+    isPlatformAdmin: Boolean(ctx.profile?.is_platform_admin),
+    orgStatus: ctx.organization?.status ?? "active",
+    subscriptionStatus: ctx.subscription?.status ?? null,
+    trialEndsAt: ctx.subscription?.trial_ends_at ?? null,
+    currentPeriodEnd: ctx.subscription?.current_period_end ?? null,
+    licenseStatus: ctx.license?.status ?? null,
+    licenseExpiresAt: ctx.license?.expires_at ?? null,
+  });
   const orgSettings =
     ctx.organization?.settings && typeof ctx.organization.settings === "object"
       ? ctx.organization.settings
@@ -99,24 +109,54 @@ export default async function DashboardOverviewPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <a
-            href={billingAppUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700"
-          >
-            <span>Open Billing App</span>
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          </a>
+          {access.allowed ? (
+            <a
+              href={billingAppUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700"
+            >
+              <span>Open Billing App</span>
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            </a>
+          ) : null}
           <Link
             href="/dashboard/subscription"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50"
+            className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold ${
+              access.allowed
+                ? "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
+                : "bg-amber-500 text-slate-950 shadow-xs hover:bg-amber-400"
+            }`}
           >
-            <span>Upgrade plan</span>
+            <span>{access.allowed ? "Upgrade plan" : "Subscribe to Unlock"}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
       </div>
+
+      {!access.allowed ? (
+        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-5 shadow-2xs">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Your 45-day free trial has ended — subscription required
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-700">
+                Activate a paid plan to continue billing on Qubilling POS. Your
+                restaurant data and historical invoices remain safe and
+                exportable.
+              </p>
+            </div>
+            <Link
+              href="/dashboard/subscription"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              <span>Choose a Plan</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
+      ) : null}
 
       {/* Guided Onboarding Checklist */}
       <OnboardingChecklist

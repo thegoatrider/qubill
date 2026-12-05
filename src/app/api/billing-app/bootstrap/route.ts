@@ -1,7 +1,8 @@
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { getAppConfig } from "@/lib/config";
 import { buildBillingCorsHeaders } from "@/lib/cors";
-import { evaluateEntitlement } from "@/lib/licensing";
+import { evaluateEntitlement, hasActiveSoftwareAccess } from "@/lib/licensing";
 import { calculateTrialCountdown } from "@/lib/pricing";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
@@ -162,6 +163,18 @@ export async function GET(request: Request) {
           })
         : null;
 
+      const access = hasActiveSoftwareAccess({
+        isPlatformAdmin,
+        orgStatus: org.status ?? "active",
+        subscriptionStatus: sub?.status ?? null,
+        trialEndsAt: sub?.trial_ends_at ?? null,
+        currentPeriodEnd: sub?.current_period_end ?? null,
+        licenseStatus: lic?.status ?? null,
+        licenseExpiresAt: lic?.expires_at ?? null,
+      });
+
+      const { siteUrl } = getAppConfig();
+
       return {
         ...org,
         role: roleByOrg.get(org.id) ?? "owner",
@@ -175,16 +188,21 @@ export async function GET(request: Request) {
         license: lic
           ? {
               ...lic,
-              effective_status: isPlatformAdmin
+              effective_status: access.allowed
                 ? "active"
-                : (entitlement?.effectiveStatus ?? lic.status),
-              can_bill:
-                isPlatformAdmin ||
-                ((org.status ?? "active") === "active" &&
-                  Boolean(entitlement?.canBill)),
+                : (entitlement?.effectiveStatus ?? "expired"),
+              can_bill: access.allowed,
+              requires_payment: !access.allowed,
+              payment_url: `${siteUrl}/dashboard/subscription`,
               allow_data_export: true,
             }
-          : null,
+          : {
+              effective_status: access.allowed ? "active" : "expired",
+              can_bill: access.allowed,
+              requires_payment: !access.allowed,
+              payment_url: `${siteUrl}/dashboard/subscription`,
+              allow_data_export: true,
+            },
       };
     });
 

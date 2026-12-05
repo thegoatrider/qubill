@@ -1,27 +1,30 @@
 import { NextResponse } from "next/server";
 import { recordAuditLog } from "@/lib/audit";
 import { getRequestUser, verifyOrgMembership } from "@/lib/auth-server";
-import {
-  addBillingCycleDuration,
-  fetchCashfreeOrder,
-  fetchCashfreeOrderPayments,
-} from "@/lib/cashfree";
-import { getAppConfig, isCashfreeConfigured } from "@/lib/config";
+import { getAppConfig, isRazorpayConfigured } from "@/lib/config";
 import { renderEmailLayout, sendTransactionalEmail } from "@/lib/email";
 import { formatPaise, generateInvoiceNumber } from "@/lib/gst";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import {
+  addBillingCycleDuration,
+  fetchRazorpayOrder,
+  getRazorpayCredentials,
+  verifyRazorpayPaymentSignature,
+} from "@/lib/razorpay";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { BillingCycle } from "@/lib/types";
 
 interface VerifyPaymentBody {
   organizationId?: string;
-  orderId?: string;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpaySignature?: string;
 }
 
 /**
- * Verifies a Cashfree order strictly server-side by querying Cashfree PG API
- * (`GET /pg/orders/{order_id}`) before activating subscription, license, and GST invoice.
- * Never activates based solely on client callback or redirect params.
+ * Verifies a Razorpay payment strictly server-side using HMAC-SHA256 signature
+ * verification and Razorpay Orders API before activating subscription, license,
+ * and GST invoice.
  */
 export async function POST(request: Request) {
   const ip = getClientIp(request);
@@ -35,9 +38,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (!isCashfreeConfigured()) {
+  if (!isRazorpayConfigured()) {
     return NextResponse.json(
-      { error: "Cashfree credentials are not configured." },
+      { error: "Online payments are temporarily unavailable." },
       { status: 503 }
     );
   }
@@ -50,11 +53,18 @@ export async function POST(request: Request) {
   }
 
   const organizationId = body.organizationId?.trim();
-  const orderId = body.orderId?.trim();
+  const razorpayOrderId = body.razorpayOrderId?.trim();
+  const razorpayPaymentId = body.razorpayPaymentId?.trim();
+  const razorpaySignature = body.razorpaySignature?.trim();
 
-  if (!organizationId || !orderId) {
+  if (
+    !organizationId ||
+    !razorpayOrderId ||
+    !razorpayPaymentId ||
+    !razorpaySignature
+  ) {
     return NextResponse.json(
-      { error: "organizationId and orderId are required." },
+      { error: "Missing payment verification details." },
       { status: 400 }
     );
   }
@@ -65,11 +75,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    const { keySecret } = getRazorpayCredentials();
+    const signatureValid = verifyRazorpayPaymentSignature({
+      orderId: razorpayOrderId,
+      paymentId: razorpayPaymentId,
+      signature: razorpaySignature,
+      secretKey: keySecret,
+    });
+
+    if (!signatureValid) {
+      return NextResponse.json(
+        { error: "Payment signature verification failed." },
+        { status: 400 }
+      );
+    }
+
     const admin = createAdminClient();
     const { data: paymentRow } = await admin
       .from("payments")
       .select("*")
-      .eq("cashfree_order_id", orderId)
+      .eq("razorpay_order_id", razorpayOrderId)
       .eq("organization_id", organizationId)
       .single();
 
@@ -84,24 +109,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, alreadyProcessed: true });
     }
 
-    // Authoritative server-to-server check with Cashfree PG API
-    const cfOrder = await fetchCashfreeOrder(orderId);
-    if (cfOrder.order_status !== "PAID") {
+    // Confirm order status directly with Razorpay API
+    const rzpOrder = await fetchRazorpayOrder(razorpayOrderId);
+    if (rzpOrder.status !== "paid" && rzpOrder.amount_paid < paymentRow.amount_paise) {
       return NextResponse.json(
-        {
-          error: `Order is not paid yet (status: ${cfOrder.order_status}).`,
-          orderStatus: cfOrder.order_status,
-        },
+        { error: "Payment has not been completed yet." },
         { status: 409 }
       );
     }
-
-    const cfPayments = await fetchCashfreeOrderPayments(orderId);
-    const successPayment =
-      cfPayments.find((p) => p.payment_status === "SUCCESS") ?? cfPayments[0];
-    const cfPaymentId = successPayment
-      ? String(successPayment.cf_payment_id)
-      : `cf_${orderId}`;
 
     const now = new Date();
     const cycle = (paymentRow.billing_cycle || "monthly") as BillingCycle;
@@ -123,7 +138,8 @@ export async function POST(request: Request) {
     await admin
       .from("payments")
       .update({
-        cashfree_payment_id: cfPaymentId,
+        razorpay_payment_id: razorpayPaymentId,
+        razorpay_signature: razorpaySignature,
         status: "captured",
         paid_at: now.toISOString(),
       })
@@ -168,6 +184,7 @@ export async function POST(request: Request) {
         status: "active",
         max_outlets: plan?.max_outlets ?? 3,
         max_devices: plan?.max_devices ?? 6,
+        grace_period_days: 0,
         issued_at: now.toISOString(),
         expires_at: periodEnd.toISOString(),
       })
@@ -215,12 +232,12 @@ export async function POST(request: Request) {
     await recordAuditLog({
       actorUserId: user.id,
       organizationId,
-      action: "billing.cashfree_payment_verified",
+      action: "billing.razorpay_payment_verified",
       resourceType: "subscription",
       resourceId: updatedSub?.id ?? null,
       metadata: {
-        cashfree_order_id: orderId,
-        cashfree_payment_id: cfPaymentId,
+        razorpay_order_id: razorpayOrderId,
+        razorpay_payment_id: razorpayPaymentId,
         invoice_number: invoice?.invoice_number ?? invoiceNumber,
         amount_paise: paymentRow.amount_paise,
       },
@@ -235,11 +252,11 @@ export async function POST(request: Request) {
         userId: user.id,
         to: recipient,
         templateKey: "payment_confirmation",
-        dedupeKey: `payment_confirmed:${cfPaymentId}`,
+        dedupeKey: `payment_confirmed:${razorpayPaymentId}`,
         subject: `Payment confirmed — ${appName} invoice ${invoice?.invoice_number ?? invoiceNumber}`,
         html: renderEmailLayout({
           heading: "Your subscription is active",
-          bodyHtml: `<p>Thank you! We confirmed your Cashfree payment of <strong>${formatPaise(paymentRow.amount_paise, paymentRow.currency)}</strong> for the <strong>${plan?.name ?? "Plan"} (${cycle})</strong>.</p><p>Invoice number: <strong>${invoice?.invoice_number ?? invoiceNumber}</strong>. Your paid license entitlement is active through ${periodEnd.toDateString()}.</p>`,
+          bodyHtml: `<p>Thank you! We confirmed your payment of <strong>${formatPaise(paymentRow.amount_paise, paymentRow.currency)}</strong> for the <strong>${plan?.name ?? "Plan"} (${cycle})</strong>.</p><p>Invoice number: <strong>${invoice?.invoice_number ?? invoiceNumber}</strong>. Your paid license is active through ${periodEnd.toDateString()}.</p>`,
           ctaLabel: "View Subscription & Invoice",
           ctaUrl: `${siteUrl}/dashboard/subscription`,
         }),

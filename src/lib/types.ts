@@ -110,6 +110,8 @@ export interface Payment {
   plan_slug: string | null;
   billing_cycle: BillingCycle | null;
   provider: string;
+  razorpay_order_id?: string | null;
+  razorpay_payment_id?: string | null;
   cashfree_order_id?: string | null;
   cashfree_cf_order_id?: string | null;
   cashfree_payment_id?: string | null;
@@ -219,6 +221,19 @@ export interface OrganizationMember {
   role: OrgRole;
   status: "active" | "invited" | "disabled";
   created_at: string;
+}
+
+export interface StaffInvitation {
+  id: string;
+  organization_id: string;
+  outlet_id: string | null;
+  email: string;
+  full_name: string;
+  role: Exclude<OrgRole, "owner">;
+  status: "pending" | "accepted" | "revoked";
+  invited_by: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export type SoftwareDownloadEventType =

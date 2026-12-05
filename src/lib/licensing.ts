@@ -183,3 +183,64 @@ export function evaluateEntitlement(
     graceDaysRemaining: 0,
   };
 }
+
+export interface SoftwareAccessResult {
+  allowed: boolean;
+  reason: "active" | "trialing" | "complimentary" | "demo_engine" | "payment_required" | "suspended";
+}
+
+export function hasActiveSoftwareAccess(
+  params: {
+    isPlatformAdmin?: boolean;
+    orgStatus?: string | null;
+    subscriptionStatus?: string | null;
+    trialEndsAt?: string | null;
+    currentPeriodEnd?: string | null;
+    licenseStatus?: string | null;
+    licenseExpiresAt?: string | null;
+  },
+  now: Date = new Date()
+): SoftwareAccessResult {
+  if (params.isPlatformAdmin) {
+    return { allowed: true, reason: "demo_engine" };
+  }
+
+  if (params.orgStatus && params.orgStatus !== "active") {
+    return { allowed: false, reason: "suspended" };
+  }
+
+  if (params.licenseStatus === "revoked" || params.licenseStatus === "expired") {
+    return { allowed: false, reason: "payment_required" };
+  }
+
+  const nowMs = now.getTime();
+  const subStatus = params.subscriptionStatus ?? "none";
+
+  if (subStatus === "complimentary") {
+    return { allowed: true, reason: "complimentary" };
+  }
+
+  if (subStatus === "active") {
+    if (!params.currentPeriodEnd) {
+      return { allowed: true, reason: "active" };
+    }
+    const endMs = new Date(params.currentPeriodEnd).getTime();
+    if (Number.isFinite(endMs) && endMs > nowMs) {
+      return { allowed: true, reason: "active" };
+    }
+    return { allowed: false, reason: "payment_required" };
+  }
+
+  if (subStatus === "trialing") {
+    const trialEndIso = params.trialEndsAt || params.licenseExpiresAt;
+    if (trialEndIso) {
+      const endMs = new Date(trialEndIso).getTime();
+      if (Number.isFinite(endMs) && endMs > nowMs) {
+        return { allowed: true, reason: "trialing" };
+      }
+    }
+    return { allowed: false, reason: "payment_required" };
+  }
+
+  return { allowed: false, reason: "payment_required" };
+}

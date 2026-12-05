@@ -16,6 +16,7 @@ interface DevicesManagerProps {
   outlets: Outlet[];
   devices: Device[];
   license: License | null;
+  softwareAccessAllowed?: boolean;
 }
 
 export function DevicesManager({
@@ -23,6 +24,7 @@ export function DevicesManager({
   outlets,
   devices,
   license,
+  softwareAccessAllowed = true,
 }: DevicesManagerProps) {
   const router = useRouter();
   const [deviceName, setDeviceName] = useState("");
@@ -61,11 +63,7 @@ export function DevicesManager({
       }
 
       setDeviceName("");
-      setNotice(
-        data.signingConfigured
-          ? "Device activated and Ed25519 signed license token issued."
-          : "Device activated and license entitlement recorded (configure LICENSE_SIGNING_PRIVATE_KEY_PEM to emit Ed25519 offline tokens)."
-      );
+      setNotice("Counter device activated and licensed.");
       router.refresh();
     } finally {
       setActivating(false);
@@ -110,20 +108,10 @@ export function DevicesManager({
                 <span className="font-semibold capitalize text-slate-700">
                   {license?.entitlement_type ?? "trial"}
                 </span>{" "}
-                · Offline validity: {license?.offline_validity_hours ?? 168}h ·
-                Grace period: {license?.grace_period_days ?? 7} days
+                · Offline ready ({license?.offline_validity_hours ?? 168}h)
               </p>
             </div>
           </div>
-
-          <a
-            href="/api/licensing/public-key"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs font-semibold text-emerald-700 underline hover:text-emerald-800"
-          >
-            View public verification key endpoint
-          </a>
         </div>
       </section>
 
@@ -202,7 +190,7 @@ export function DevicesManager({
 
         <button
           type="submit"
-          disabled={activating || outlets.length === 0}
+          disabled={activating || outlets.length === 0 || !softwareAccessAllowed}
           className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
         >
           {activating ? (
