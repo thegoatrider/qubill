@@ -11,7 +11,8 @@ alter table public.trials
 
 alter table public.subscriptions
   alter column trial_ends_at set default (now() + interval '45 days'),
-  alter column current_period_end set default (now() + interval '45 days');
+  alter column current_period_end set default (now() + interval '45 days'),
+  add column if not exists trial_claimed boolean not null default false;
 
 alter table public.licenses
   alter column grace_period_days set default 0,
@@ -245,13 +246,14 @@ begin
   values (v_org_id, v_outlet_name, 'OUT-001', v_outlet_city, v_phone, true, 'active')
   on conflict (organization_id, code) do nothing;
 
-  -- 4. Create 45-day trial subscription
+  -- 4. Create 45-day trial subscription (unclaimed until customer clicks "Claim Your 45-Day Free Trial" or pays)
   insert into public.subscriptions (
     organization_id,
     plan_id,
     plan_slug,
     billing_cycle,
     status,
+    trial_claimed,
     trial_started_at,
     trial_ends_at,
     current_period_start,
@@ -263,6 +265,7 @@ begin
     coalesce(v_plan.slug, 'growth'),
     'monthly',
     'trialing',
+    false,
     v_now,
     v_trial_end,
     v_now,

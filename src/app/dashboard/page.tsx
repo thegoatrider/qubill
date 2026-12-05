@@ -65,6 +65,7 @@ export default async function DashboardOverviewPage() {
     isPlatformAdmin: Boolean(ctx.profile?.is_platform_admin),
     orgStatus: ctx.organization?.status ?? "active",
     subscriptionStatus: ctx.subscription?.status ?? null,
+    trialClaimed: ctx.subscription?.trial_claimed ?? true,
     trialEndsAt: ctx.subscription?.trial_ends_at ?? null,
     currentPeriodEnd: ctx.subscription?.current_period_end ?? null,
     licenseStatus: ctx.license?.status ?? null,
@@ -135,23 +136,35 @@ export default async function DashboardOverviewPage() {
       </div>
 
       {!access.allowed ? (
-        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-5 shadow-2xs">
+        <section
+          className={`rounded-2xl border p-5 shadow-2xs ${
+            access.reason === "trial_not_claimed"
+              ? "border-emerald-200 bg-emerald-50"
+              : "border-amber-300 bg-amber-50"
+          }`}
+        >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
-                Your 45-day free trial has ended — subscription required
+                {access.reason === "trial_not_claimed"
+                  ? "Choose a plan or claim your 45-day free trial to start billing"
+                  : "Your 45-day free trial is up — payment is required"}
               </h2>
               <p className="mt-0.5 text-xs text-slate-700">
-                Activate a paid plan to continue billing on Qubilling POS. Your
-                restaurant data and historical invoices remain safe and
-                exportable.
+                {access.reason === "trial_not_claimed"
+                  ? "View our plans and click Claim Your 45-Day Free Trial to unlock Qubilling POS for your restaurant."
+                  : "Subscribe to a plan to restore access to Qubilling POS. Your restaurant data and historical invoices remain safe."}
               </p>
             </div>
             <Link
               href="/dashboard/subscription"
               className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
             >
-              <span>Choose a Plan</span>
+              <span>
+                {access.reason === "trial_not_claimed"
+                  ? "View Plans & Claim 45-Day Trial"
+                  : "Choose a Plan & Pay"}
+              </span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>

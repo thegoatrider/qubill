@@ -85,7 +85,7 @@ export async function POST(request: Request) {
           .single(),
         admin
           .from("subscriptions")
-          .select("id, status, trial_ends_at, current_period_end")
+          .select("id, status, trial_claimed, trial_ends_at, current_period_end")
           .eq("organization_id", organizationId)
           .maybeSingle(),
         admin
@@ -125,6 +125,7 @@ export async function POST(request: Request) {
     const access = hasActiveSoftwareAccess({
       orgStatus: org.status,
       subscriptionStatus: sub?.status ?? null,
+      trialClaimed: sub?.trial_claimed ?? true,
       trialEndsAt: sub?.trial_ends_at ?? null,
       currentPeriodEnd: sub?.current_period_end ?? null,
       licenseStatus: license.status,
@@ -135,9 +136,11 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Your 45-day free trial or subscription has ended. Please subscribe to activate billing devices.",
+            access.reason === "trial_not_claimed"
+              ? "Please claim your 45-day free trial or choose a plan before activating counter devices."
+              : "Your 45-day free trial or subscription has ended. Please subscribe to activate billing devices.",
           entitlement: evaluation,
-          requiresPayment: true,
+          requiresPayment: access.reason === "payment_required",
         },
         { status: 402, headers }
       );

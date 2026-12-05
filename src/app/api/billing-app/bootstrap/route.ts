@@ -122,7 +122,7 @@ export async function GET(request: Request) {
             supabase
               .from("subscriptions")
               .select(
-                "id, organization_id, plan_slug, billing_cycle, status, trial_started_at, trial_ends_at, current_period_start, current_period_end, cancel_at_period_end"
+                "id, organization_id, plan_slug, billing_cycle, status, trial_claimed, trial_started_at, trial_ends_at, current_period_start, current_period_end, cancel_at_period_end"
               )
               .in("organization_id", memberOrgIds),
             supabase
@@ -167,6 +167,7 @@ export async function GET(request: Request) {
         isPlatformAdmin,
         orgStatus: org.status ?? "active",
         subscriptionStatus: sub?.status ?? null,
+        trialClaimed: sub?.trial_claimed ?? true,
         trialEndsAt: sub?.trial_ends_at ?? null,
         currentPeriodEnd: sub?.current_period_end ?? null,
         licenseStatus: lic?.status ?? null,

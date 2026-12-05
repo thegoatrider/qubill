@@ -104,7 +104,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
 
       if (data.session) {
         await finalizeProvisioning();
-        router.replace("/dashboard");
+        router.replace("/dashboard/subscription");
         router.refresh();
         return;
       }

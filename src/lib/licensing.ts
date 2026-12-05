@@ -186,7 +186,14 @@ export function evaluateEntitlement(
 
 export interface SoftwareAccessResult {
   allowed: boolean;
-  reason: "active" | "trialing" | "complimentary" | "demo_engine" | "payment_required" | "suspended";
+  reason:
+    | "active"
+    | "trialing"
+    | "complimentary"
+    | "demo_engine"
+    | "trial_not_claimed"
+    | "payment_required"
+    | "suspended";
 }
 
 export function hasActiveSoftwareAccess(
@@ -194,6 +201,7 @@ export function hasActiveSoftwareAccess(
     isPlatformAdmin?: boolean;
     orgStatus?: string | null;
     subscriptionStatus?: string | null;
+    trialClaimed?: boolean | null;
     trialEndsAt?: string | null;
     currentPeriodEnd?: string | null;
     licenseStatus?: string | null;
@@ -232,6 +240,9 @@ export function hasActiveSoftwareAccess(
   }
 
   if (subStatus === "trialing") {
+    if (params.trialClaimed === false) {
+      return { allowed: false, reason: "trial_not_claimed" };
+    }
     const trialEndIso = params.trialEndsAt || params.licenseExpiresAt;
     if (trialEndIso) {
       const endMs = new Date(trialEndIso).getTime();

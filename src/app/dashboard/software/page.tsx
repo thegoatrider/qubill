@@ -22,6 +22,7 @@ export default async function SoftwarePage() {
     isPlatformAdmin: Boolean(ctx.profile?.is_platform_admin),
     orgStatus: ctx.organization?.status ?? "active",
     subscriptionStatus: ctx.subscription?.status ?? null,
+    trialClaimed: ctx.subscription?.trial_claimed ?? true,
     trialEndsAt: ctx.subscription?.trial_ends_at ?? null,
     currentPeriodEnd: ctx.subscription?.current_period_end ?? null,
     licenseStatus: ctx.license?.status ?? null,
@@ -59,12 +60,14 @@ export default async function SoftwarePage() {
               </div>
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  Active Subscription Required to Launch {appName}
+                  {access.reason === "trial_not_claimed"
+                    ? `Claim Your 45-Day Free Trial to Launch ${appName}`
+                    : `Payment Required to Launch ${appName}`}
                 </h2>
                 <p className="mt-1 text-sm text-slate-700">
-                  Your 45-day free trial has ended. Choose a plan to unlock{" "}
-                  {appName} POS billing for your restaurant counters. Your
-                  historical records remain safe.
+                  {access.reason === "trial_not_claimed"
+                    ? `Choose a plan or claim your 45-day free trial first to unlock ${appName} POS billing for your counters.`
+                    : `Your 45-day free trial is up and payment is required to continue using ${appName} POS. Your historical records remain safe.`}
                 </p>
               </div>
             </div>
@@ -73,7 +76,11 @@ export default async function SoftwarePage() {
               href="/dashboard/subscription"
               className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700"
             >
-              <span>Choose a Plan</span>
+              <span>
+                {access.reason === "trial_not_claimed"
+                  ? "View Plans & Claim 45-Day Trial"
+                  : "Choose a Plan & Pay"}
+              </span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>

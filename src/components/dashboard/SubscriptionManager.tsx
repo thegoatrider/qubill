@@ -3,9 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, CreditCard, FileText, Loader2, Printer } from "lucide-react";
+import { Check, CreditCard, FileText, Gift, Loader2, Printer } from "lucide-react";
 import { formatPaise } from "@/lib/gst";
-import { formatCurrency, getCyclePriceSummary } from "@/lib/pricing";
+import {
+  calculateTrialCountdown,
+  formatCurrency,
+  getCyclePriceSummary,
+} from "@/lib/pricing";
 import type {
   BillingCycle,
   Invoice,
@@ -87,6 +91,7 @@ export function SubscriptionManager({
     subscription?.billing_cycle ?? "annual"
   );
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [claimingTrial, setClaimingTrial] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -193,6 +198,34 @@ export function SubscriptionManager({
     }
   }
 
+  async function handleClaimTrial() {
+    setError(null);
+    setNotice(null);
+    setClaimingTrial(true);
+    try {
+      const res = await fetch("/api/billing/claim-trial", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not activate 45-day free trial.");
+        return;
+      }
+      setNotice(
+        "Your 45-day free trial is now active! You can now download and launch Qubilling POS."
+      );
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not activate free trial."
+      );
+    } finally {
+      setClaimingTrial(false);
+    }
+  }
+
   async function handleCancel() {
     setError(null);
     setNotice(null);
@@ -217,44 +250,101 @@ export function SubscriptionManager({
     }
   }
 
+  const isTrialUnclaimed =
+    subscription?.status === "trialing" && subscription?.trial_claimed === false;
+  const trialCountdown =
+    subscription?.status === "trialing" &&
+    subscription.trial_claimed !== false &&
+    subscription.trial_started_at &&
+    subscription.trial_ends_at
+      ? calculateTrialCountdown(
+          subscription.trial_started_at,
+          subscription.trial_ends_at,
+          "active"
+        )
+      : null;
+
   const isExpiredOrUnpaid =
-    subscription?.status === "expired" || subscription?.status === "cancelled";
+    subscription?.status === "expired" ||
+    subscription?.status === "cancelled" ||
+    Boolean(trialCountdown?.isExpired);
 
   return (
     <div className="space-y-6">
-      {/* Current Subscription Summary */}
+      {/* Active Plan Summary */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-slate-900">
-                Current Subscription
+                Active Plan
               </h2>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
                   isExpiredOrUnpaid
                     ? "bg-red-100 text-red-800"
-                    : "bg-emerald-100 text-emerald-800"
+                    : isTrialUnclaimed
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-emerald-100 text-emerald-800"
                 }`}
               >
-                {subscription?.status ?? "trialing"}
+                {isTrialUnclaimed
+                  ? "Select Plan or Claim Trial"
+                  : isExpiredOrUnpaid
+                    ? "Trial Ended — Payment Required"
+                    : subscription?.status === "trialing"
+                      ? "45-Day Free Trial Active"
+                      : (subscription?.status ?? "Active")}
               </span>
             </div>
-            <p className="mt-1 text-sm text-slate-600">
-              Plan:{" "}
-              <strong className="capitalize text-slate-900">
-                {subscription?.plan_slug ?? "growth"}
-              </strong>{" "}
-              · Cycle:{" "}
-              <span className="capitalize">
-                {subscription?.billing_cycle ?? "monthly"}
-              </span>
-              {subscription?.current_period_end
-                ? ` · ${
-                    subscription.status === "trialing" ? "Trial ends" : "Valid until"
-                  } ${new Date(subscription.current_period_end).toLocaleDateString("en-IN")}`
-                : ""}
-            </p>
+
+            {isTrialUnclaimed ? (
+              <p className="mt-1.5 text-sm text-slate-600">
+                Choose a paid plan below or click{" "}
+                <strong>Claim Your 45-Day Free Trial</strong> at the bottom to
+                unlock Qubilling POS.
+              </p>
+            ) : subscription?.status === "trialing" && trialCountdown ? (
+              <div className="mt-2 space-y-2">
+                <p className="text-sm text-slate-600">
+                  45-Day Free Trial ·{" "}
+                  <strong className="text-slate-900">
+                    {trialCountdown.daysLeft} of {trialCountdown.totalDays} days
+                    left
+                  </strong>{" "}
+                  · Started{" "}
+                  {new Date(subscription.trial_started_at).toLocaleDateString(
+                    "en-IN"
+                  )}{" "}
+                  · Ends{" "}
+                  {new Date(subscription.trial_ends_at).toLocaleDateString(
+                    "en-IN"
+                  )}
+                </p>
+                <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className={`h-full rounded-full ${
+                      trialCountdown.isExpired ? "bg-red-500" : "bg-emerald-600"
+                    }`}
+                    style={{ width: `${trialCountdown.progressPercent}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="mt-1 text-sm text-slate-600">
+                Plan:{" "}
+                <strong className="capitalize text-slate-900">
+                  {subscription?.plan_slug ?? "growth"}
+                </strong>{" "}
+                · Cycle:{" "}
+                <span className="capitalize">
+                  {subscription?.billing_cycle ?? "monthly"}
+                </span>
+                {subscription?.current_period_end
+                  ? ` · Valid until ${new Date(subscription.current_period_end).toLocaleDateString("en-IN")}`
+                  : ""}
+              </p>
+            )}
             {subscription?.cancel_at_period_end ? (
               <p className="mt-1 text-xs font-medium text-amber-700">
                 Scheduled to cancel at period end.
@@ -413,6 +503,44 @@ export function SubscriptionManager({
             );
           })}
         </div>
+
+        {isTrialUnclaimed ? (
+          <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                <Gift className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Want to try Qubill before paying?
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Claim 45 days of full access to Qubilling POS for free.
+                  Payment is required only after your 45-day trial ends.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={claimingTrial}
+              onClick={handleClaimTrial}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {claimingTrial ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Activating 45-Day Trial...</span>
+                </>
+              ) : (
+                <>
+                  <Gift className="h-4 w-4" aria-hidden="true" />
+                  <span>Claim Your 45-Day Free Trial</span>
+                </>
+              )}
+            </button>
+          </div>
+        ) : null}
       </section>
 
       {/* Payment History & GST Invoices */}

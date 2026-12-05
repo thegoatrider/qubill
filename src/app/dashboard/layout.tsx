@@ -17,6 +17,7 @@ export default async function DashboardLayout({
     isPlatformAdmin: Boolean(ctx.profile?.is_platform_admin),
     orgStatus: ctx.organization?.status ?? "active",
     subscriptionStatus: ctx.subscription?.status ?? null,
+    trialClaimed: ctx.subscription?.trial_claimed ?? true,
     trialEndsAt: ctx.subscription?.trial_ends_at ?? null,
     currentPeriodEnd: ctx.subscription?.current_period_end ?? null,
     licenseStatus: ctx.license?.status ?? null,

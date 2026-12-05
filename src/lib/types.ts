@@ -79,6 +79,7 @@ export interface Subscription {
   plan_slug: string;
   billing_cycle: BillingCycle;
   status: SubscriptionStatus;
+  trial_claimed?: boolean;
   trial_started_at: string;
   trial_ends_at: string;
   current_period_start: string;

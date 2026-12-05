@@ -71,11 +71,25 @@ describe("Razorpay payment/webhook verification & 45-day payment wall", () => {
     const futureTrial = "2027-01-19T12:00:00Z"; // +45 days
     const pastTrial = "2026-12-04T12:00:00Z"; // expired
 
+    const unclaimed = hasActiveSoftwareAccess(
+      {
+        orgStatus: "active",
+        subscriptionStatus: "trialing",
+        trialClaimed: false,
+        trialEndsAt: futureTrial,
+        licenseStatus: "active",
+      },
+      now
+    );
+    assert.equal(unclaimed.allowed, false);
+    assert.equal(unclaimed.reason, "trial_not_claimed");
+
     assert.equal(
       hasActiveSoftwareAccess(
         {
           orgStatus: "active",
           subscriptionStatus: "trialing",
+          trialClaimed: true,
           trialEndsAt: futureTrial,
           licenseStatus: "active",
         },
