@@ -92,6 +92,7 @@ export function SubscriptionManager({
   );
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [claimingTrial, setClaimingTrial] = useState(false);
+  const [trialClaimedLocally, setTrialClaimedLocally] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -209,10 +210,11 @@ export function SubscriptionManager({
         body: JSON.stringify({ organizationId }),
       });
       const data = await res.json();
-      if (!res.ok) {
+      if (!res.ok || !data.ok) {
         setError(data.error || "Could not activate 45-day free trial.");
         return;
       }
+      setTrialClaimedLocally(true);
       setNotice(
         "Your 45-day free trial is now active! You can now download and launch Qubilling POS."
       );
@@ -251,7 +253,9 @@ export function SubscriptionManager({
   }
 
   const isTrialUnclaimed =
-    subscription?.status === "trialing" && subscription?.trial_claimed === false;
+    !trialClaimedLocally &&
+    subscription?.status === "trialing" &&
+    subscription?.trial_claimed === false;
   const trialCountdown =
     subscription?.status === "trialing" &&
     subscription.trial_claimed !== false &&
@@ -505,40 +509,50 @@ export function SubscriptionManager({
         </div>
 
         {isTrialUnclaimed ? (
-          <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                <Gift className="h-5 w-5" aria-hidden="true" />
+          <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 space-y-3">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                  <Gift className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Want to try Qubill before paying?
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    Claim 45 days of full access to Qubilling POS for free.
+                    Payment is required only after your 45-day trial ends.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Want to try Qubill before paying?
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  Claim 45 days of full access to Qubilling POS for free.
-                  Payment is required only after your 45-day trial ends.
-                </p>
-              </div>
-            </div>
 
-            <button
-              type="button"
-              disabled={claimingTrial}
-              onClick={handleClaimTrial}
-              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
-            >
-              {claimingTrial ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Activating 45-Day Trial...</span>
-                </>
-              ) : (
-                <>
-                  <Gift className="h-4 w-4" aria-hidden="true" />
-                  <span>Claim Your 45-Day Free Trial</span>
-                </>
-              )}
-            </button>
+              <button
+                type="button"
+                disabled={claimingTrial}
+                onClick={handleClaimTrial}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {claimingTrial ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Activating 45-Day Trial...</span>
+                  </>
+                ) : (
+                  <>
+                    <Gift className="h-4 w-4" aria-hidden="true" />
+                    <span>Claim Your 45-Day Free Trial</span>
+                  </>
+                )}
+              </button>
+            </div>
+            {error ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+              >
+                {error}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </section>

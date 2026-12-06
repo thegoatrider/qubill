@@ -40,18 +40,68 @@ export async function POST(request: Request) {
       ? createAdminClient()
       : await createServerSupabase();
 
-    if (isServiceRoleConfigured()) {
-      const membership = await verifyOrgMembership(user.id, organizationId, true);
-      if (!membership.isMember) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!isServiceRoleConfigured()) {
+      const { data: rpcData, error: rpcError } = await db.rpc(
+        "claim_free_trial",
+        { p_organization_id: organizationId }
+      );
+
+      if (rpcError) {
+        return NextResponse.json(
+          {
+            error:
+              "Free trial activation requires SUPABASE_SERVICE_ROLE_KEY or the claim_free_trial database migration.",
+          },
+          { status: 500 }
+        );
       }
+
+      const result = (rpcData ?? {}) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        alreadyActive?: boolean;
+        alreadyClaimed?: boolean;
+        trialStartedAt?: string;
+        trialEndsAt?: string;
+        daysRemaining?: number;
+      };
+
+      if (!result.ok) {
+        const statusCode =
+          result.code === "forbidden"
+            ? 403
+            : result.code === "not_found"
+              ? 404
+              : result.code === "expired"
+                ? 402
+                : 500;
+        return NextResponse.json(
+          { error: result.error || "Failed to claim trial." },
+          { status: statusCode }
+        );
+      }
+
+      return NextResponse.json(result);
     }
 
-    const { data: sub } = await db
+    const membership = await verifyOrgMembership(user.id, organizationId, true);
+    if (!membership.isMember) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const { data: sub, error: subFetchError } = await db
       .from("subscriptions")
       .select("id, status, trial_claimed, trial_ends_at")
       .eq("organization_id", organizationId)
       .maybeSingle();
+
+    if (subFetchError) {
+      return NextResponse.json(
+        { error: subFetchError.message },
+        { status: 500 }
+      );
+    }
 
     if (!sub) {
       return NextResponse.json(
@@ -90,9 +140,9 @@ export async function POST(request: Request) {
     const nowIso = now.toISOString();
     const trialEndIso = trialEnd.toISOString();
 
-    const admin = isServiceRoleConfigured() ? createAdminClient() : db;
+    const admin = createAdminClient();
 
-    await Promise.all([
+    const [subUpdate, trialUpdate, licenseUpdate] = await Promise.all([
       admin
         .from("subscriptions")
         .update({
@@ -103,7 +153,9 @@ export async function POST(request: Request) {
           current_period_start: nowIso,
           current_period_end: trialEndIso,
         })
-        .eq("id", sub.id),
+        .eq("id", sub.id)
+        .select("id")
+        .maybeSingle(),
       admin
         .from("trials")
         .update({
@@ -123,6 +175,31 @@ export async function POST(request: Request) {
         })
         .eq("organization_id", organizationId),
     ]);
+
+    if (subUpdate.error || !subUpdate.data) {
+      return NextResponse.json(
+        {
+          error:
+            subUpdate.error?.message ||
+            "Could not update subscription trial status.",
+        },
+        { status: 500 }
+      );
+    }
+
+    if (trialUpdate.error) {
+      return NextResponse.json(
+        { error: trialUpdate.error.message },
+        { status: 500 }
+      );
+    }
+
+    if (licenseUpdate.error) {
+      return NextResponse.json(
+        { error: licenseUpdate.error.message },
+        { status: 500 }
+      );
+    }
 
     await recordAuditLog({
       actorUserId: user.id,
