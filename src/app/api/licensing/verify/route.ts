@@ -7,6 +7,10 @@ import {
   signLicensePayload,
   type LicenseTokenPayload,
 } from "@/lib/licensing";
+import {
+  computeManualSubscriptionStatus,
+  type ManualSubscriptionRecord,
+} from "@/lib/manual-subscriptions";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -64,8 +68,13 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
-    const [{ data: org }, { data: device }, { data: license }] =
-      await Promise.all([
+    const [
+      { data: org },
+      { data: device },
+      { data: license },
+      { data: profile },
+      manualSubRes,
+    ] = await Promise.all([
         admin
           .from("organizations")
           .select("id, status")
@@ -82,7 +91,41 @@ export async function POST(request: Request) {
           .select("*")
           .eq("organization_id", organizationId)
           .single(),
+        admin
+          .from("profiles")
+          .select("is_platform_admin")
+          .eq("id", user.id)
+          .maybeSingle(),
+        admin
+          .from("manual_subscriptions")
+          .select("status, expires_at")
+          .eq("user_id", user.id)
+          .maybeSingle(),
       ]);
+
+    const manualStatus = computeManualSubscriptionStatus(
+      manualSubRes.error
+        ? null
+        : ((manualSubRes.data as Pick<
+            ManualSubscriptionRecord,
+            "status" | "expires_at"
+          > | null) ?? null)
+    );
+    const hasManualAccess =
+      Boolean(profile?.is_platform_admin) ||
+      manualStatus === "active" ||
+      manualStatus === "trial";
+
+    if (!hasManualAccess) {
+      return NextResponse.json(
+        {
+          valid: false,
+          reason: "subscription_inactive",
+          allow_data_export: true,
+        },
+        { headers }
+      );
+    }
 
     if (!device || !license || !org) {
       return NextResponse.json(

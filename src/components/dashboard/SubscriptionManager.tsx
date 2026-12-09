@@ -352,15 +352,22 @@ export function SubscriptionManager({
                       : "bg-emerald-100 text-emerald-800"
                 }`}
               >
-                {isTrialUnclaimed
-                  ? "Select Plan or Claim Trial"
-                  : isExpiredOrUnpaid
-                    ? "Trial Ended — Payment Required"
-                    : subscription?.status === "trialing"
-                      ? "45-Day Free Trial Active"
-                      : (subscription?.status ?? "Active")}
+                {isManualActive
+                  ? manualState.status === "trial"
+                    ? "Trial Active"
+                    : "Active"
+                  : manualState.status === "expired"
+                    ? "Expired — Activation Required"
+                    : "Inactive — Activation Required"}
               </span>
             </div>
+
+            {!isManualActive ? (
+              <p className="mt-1.5 text-sm text-slate-600">
+                Your account does not have an active subscription yet. Contact
+                support or complete payment to have your account activated.
+              </p>
+            ) : null}
 
             {isTrialUnclaimed ? (
               <p className="mt-1.5 text-sm text-slate-600">

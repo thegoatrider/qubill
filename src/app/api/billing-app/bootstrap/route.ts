@@ -2,7 +2,11 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getAppConfig } from "@/lib/config";
 import { buildBillingCorsHeaders } from "@/lib/cors";
-import { evaluateEntitlement, hasActiveSoftwareAccess } from "@/lib/licensing";
+import { evaluateEntitlement } from "@/lib/licensing";
+import {
+  computeSubscriptionState,
+  type ManualSubscriptionRecord,
+} from "@/lib/manual-subscriptions";
 import { calculateTrialCountdown } from "@/lib/pricing";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
@@ -68,20 +72,34 @@ export async function GET(request: Request) {
     // All queries below run strictly under Postgres RLS for `auth.uid() = user.id`.
     // Scope explicitly to this user's own active memberships so platform admins
     // signing into Qubilling as the Demo Engine only receive their own demo workspace.
-    const [{ data: profile }, { data: initialMemberships }] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id, full_name, email, phone, is_platform_admin")
-        .eq("id", user.id)
-        .maybeSingle(),
-      supabase
-        .from("organization_members")
-        .select("organization_id, role, status")
-        .eq("user_id", user.id)
-        .eq("status", "active"),
-    ]);
+    const [{ data: profile }, { data: initialMemberships }, manualSubRes] =
+      await Promise.all([
+        supabase
+          .from("profiles")
+          .select("id, full_name, email, phone, is_platform_admin")
+          .eq("id", user.id)
+          .maybeSingle(),
+        supabase
+          .from("organization_members")
+          .select("organization_id, role, status")
+          .eq("user_id", user.id)
+          .eq("status", "active"),
+        supabase
+          .from("manual_subscriptions")
+          .select("*")
+          .eq("user_id", user.id)
+          .maybeSingle(),
+      ]);
 
+    const manualSub = manualSubRes.error
+      ? null
+      : ((manualSubRes.data as ManualSubscriptionRecord | null) ?? null);
+    const manualState = computeSubscriptionState(manualSub);
     const isPlatformAdmin = Boolean(profile?.is_platform_admin);
+    const hasManualAccess =
+      isPlatformAdmin ||
+      manualState.status === "active" ||
+      manualState.status === "trial";
     let memberships = initialMemberships ?? [];
 
     if (isPlatformAdmin && memberships.length === 0) {
@@ -163,16 +181,9 @@ export async function GET(request: Request) {
           })
         : null;
 
-      const access = hasActiveSoftwareAccess({
-        isPlatformAdmin,
-        orgStatus: org.status ?? "active",
-        subscriptionStatus: sub?.status ?? null,
-        trialClaimed: sub?.trial_claimed ?? true,
-        trialEndsAt: sub?.trial_ends_at ?? null,
-        currentPeriodEnd: sub?.current_period_end ?? null,
-        licenseStatus: lic?.status ?? null,
-        licenseExpiresAt: lic?.expires_at ?? null,
-      });
+      const access = {
+        allowed: hasManualAccess && (org.status ?? "active") === "active",
+      };
 
       const { siteUrl } = getAppConfig();
 
@@ -216,6 +227,11 @@ export async function GET(request: Request) {
           phone: profile?.phone ?? "",
           is_platform_admin: isPlatformAdmin,
           is_demo_engine: isPlatformAdmin,
+        },
+        manual_subscription: {
+          status: manualState.status,
+          plan_name: manualSub?.plan_name ?? null,
+          expires_at: manualSub?.expires_at ?? null,
         },
         organizations: payload,
       },

@@ -12,7 +12,6 @@ import {
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
 import { getAppConfig } from "@/lib/config";
 import { loadDashboardContext } from "@/lib/dashboard-data";
-import { hasActiveSoftwareAccess } from "@/lib/licensing";
 import { computeSubscriptionState } from "@/lib/manual-subscriptions";
 import { calculateTrialCountdown } from "@/lib/pricing";
 
@@ -66,24 +65,24 @@ export default async function DashboardOverviewPage() {
   const manualState = computeSubscriptionState(manualSub);
   const hasActiveManualSub =
     manualState.status === "active" || manualState.status === "trial";
+  const isAdmin = Boolean(ctx.profile?.is_platform_admin);
 
-  const baseAccess = hasActiveSoftwareAccess({
-    isPlatformAdmin: Boolean(ctx.profile?.is_platform_admin),
-    orgStatus: ctx.organization?.status ?? "active",
-    subscriptionStatus: ctx.subscription?.status ?? null,
-    trialClaimed: ctx.subscription?.trial_claimed ?? true,
-    trialEndsAt: ctx.subscription?.trial_ends_at ?? null,
-    currentPeriodEnd: ctx.subscription?.current_period_end ?? null,
-    licenseStatus: ctx.license?.status ?? null,
-    licenseExpiresAt: ctx.license?.expires_at ?? null,
-  });
-  const access = hasActiveManualSub
-    ? {
-        allowed: true,
-        reason: "ok" as const,
-        inGracePeriod: false,
-      }
-    : baseAccess;
+  const access =
+    (isAdmin || hasActiveManualSub) &&
+    (ctx.organization?.status ?? "active") === "active"
+      ? {
+          allowed: true,
+          reason: "ok" as const,
+          inGracePeriod: false,
+        }
+      : {
+          allowed: false,
+          reason:
+            manualState.status === "expired"
+              ? ("subscription_expired" as const)
+              : ("trial_not_claimed" as const),
+          inGracePeriod: false,
+        };
   const orgSettings =
     ctx.organization?.settings && typeof ctx.organization.settings === "object"
       ? ctx.organization.settings
@@ -96,15 +95,15 @@ export default async function DashboardOverviewPage() {
         orgSettings.fssai_number.trim().length > 0)
   );
 
-  const statusLabel = hasActiveManualSub
-    ? manualState.status === "trial"
-      ? "Trial Active"
-      : "Active Subscription"
-    : sub?.status === "active"
-      ? "Active Subscription"
-      : sub?.status === "complimentary"
-        ? "Complimentary Access"
-        : countdown?.displayStatus ?? "Active Trial";
+  const statusLabel = isAdmin
+    ? "Admin / Demo Engine"
+    : hasActiveManualSub
+      ? manualState.status === "trial"
+        ? "Trial Active"
+        : "Active Subscription"
+      : manualState.status === "expired"
+        ? "Subscription Expired"
+        : "Inactive";
 
   return (
     <div className="space-y-6">
@@ -205,32 +204,26 @@ export default async function DashboardOverviewPage() {
           <p className="mt-2 text-lg font-bold text-slate-900">{statusLabel}</p>
           <p className="mt-1 text-xs text-slate-500 capitalize">
             Plan:{" "}
-            {hasActiveManualSub && manualSub
+            {manualSub?.plan_name
               ? manualSub.plan_name
-              : (sub?.plan_slug ?? legacyTrial?.plan_slug ?? "growth")}
+              : "None (Activation Required)"}
           </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Trial / Period Remaining</span>
+            <span>Period Remaining</span>
             <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
           </div>
           <p className="mt-2 text-2xl font-bold text-slate-900">
-            {hasActiveManualSub
-              ? `${manualState.daysRemaining ?? 0} days`
-              : sub?.status === "active" || sub?.status === "complimentary"
-                ? `${periodCountdown?.daysLeft ?? 0} days`
-                : `${countdown?.daysLeft ?? 0} days`}
+            {hasActiveManualSub ? `${manualState.daysRemaining ?? 0} days` : "0 days"}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {hasActiveManualSub && manualSub
               ? `Valid until ${formatDate(manualSub.expires_at)}`
-              : sub?.status === "active" || sub?.status === "complimentary"
-                ? `Renews / ends ${formatDate(sub.current_period_end)}`
-                : trialEnd
-                  ? `Trial ends ${formatDate(trialEnd)}`
-                  : "Not scheduled"}
+              : manualState.status === "expired" && manualSub
+                ? `Expired ${formatDate(manualSub.expires_at)}`
+                : "Awaiting admin activation"}
           </p>
         </div>
 
