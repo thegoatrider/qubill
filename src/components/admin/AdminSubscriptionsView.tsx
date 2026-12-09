@@ -19,6 +19,7 @@ import {
   type ManualPaymentMethod,
   type ManualSubscriptionRecord,
 } from "@/lib/manual-subscriptions";
+import { createClient } from "@/lib/supabase/client";
 import type { Plan, Profile } from "@/lib/types";
 
 interface AdminSubscriptionsViewProps {
@@ -151,6 +152,24 @@ export function AdminSubscriptionsView({
     }
   }
 
+  async function getAdminAuthHeaders(): Promise<Record<string, string>> {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    try {
+      const supabase = createClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        headers.Authorization = `Bearer ${session.access_token}`;
+      }
+    } catch {
+      // Fall back to cookie auth if browser session lookup fails
+    }
+    return headers;
+  }
+
   async function handleActivateOrExtend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -160,7 +179,8 @@ export function AdminSubscriptionsView({
     try {
       const res = await fetch("/api/admin/subscriptions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        headers: await getAdminAuthHeaders(),
         body: JSON.stringify({
           action: "activate_or_extend",
           userId: selectedUserId,
@@ -202,7 +222,8 @@ export function AdminSubscriptionsView({
     try {
       const res = await fetch("/api/admin/subscriptions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        headers: await getAdminAuthHeaders(),
         body: JSON.stringify({
           action: "deactivate",
           userId,
