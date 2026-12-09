@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { SubscriptionManager } from "@/components/dashboard/SubscriptionManager";
-import { getAppConfig, isRazorpayConfigured } from "@/lib/config";
+import { getAppConfig } from "@/lib/config";
 import { loadDashboardContext } from "@/lib/dashboard-data";
 import { getActivePlans } from "@/lib/plans";
 
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default async function SubscriptionPage() {
-  const { appName } = getAppConfig();
+  const { appName, whatsappNumber } = getAppConfig();
   const [ctx, { plans }] = await Promise.all([
     loadDashboardContext(),
     getActivePlans(),
@@ -37,7 +37,9 @@ export default async function SubscriptionPage() {
           plans={plans}
           payments={ctx.payments}
           invoices={ctx.invoices}
-          paymentsAvailable={isRazorpayConfigured()}
+          paymentsAvailable={false}
+          whatsappNumber={whatsappNumber}
+          userEmail={ctx.userEmail}
         />
       ) : (
         <p className="text-sm text-slate-600">Organization not found.</p>

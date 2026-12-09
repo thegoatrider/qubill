@@ -10,7 +10,7 @@ import {
   User,
 } from "lucide-react";
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
-import { getAppConfig } from "@/lib/config";
+import { getAppConfig, buildWhatsAppUrl } from "@/lib/config";
 import { loadDashboardContext } from "@/lib/dashboard-data";
 import { computeSubscriptionState } from "@/lib/manual-subscriptions";
 import { calculateTrialCountdown } from "@/lib/pricing";
@@ -186,15 +186,7 @@ export default async function DashboardOverviewPage() {
         </section>
       ) : null}
 
-      {/* Guided Onboarding Checklist */}
-      <OnboardingChecklist
-        hasOutlet={activeOutlets.length > 0}
-        hasBusinessProfile={hasBusinessProfile}
-        hasDownloadedSoftware={ctx.hasDownloadedSoftware}
-        hasActiveDevice={activeDevices.length > 0}
-      />
-
-      {/* Real KPI Cards */}
+      {/* Quick Overview & Actions */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
@@ -227,85 +219,71 @@ export default async function DashboardOverviewPage() {
           </p>
         </div>
 
-        <Link
-          href="/dashboard/outlets"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs transition hover:border-slate-300"
+        <a
+          href={billingAppUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs transition hover:border-emerald-300"
         >
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Outlets</span>
-            <Store className="h-4 w-4 text-slate-600" aria-hidden="true" />
+            <span>Qubilling App</span>
+            <ExternalLink className="h-4 w-4 text-emerald-600" aria-hidden="true" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
-            {activeOutlets.length}{" "}
-            <span className="text-sm font-normal text-slate-500">
-              / {ctx.organization?.max_outlets ?? 3}
-            </span>
+          <p className="mt-2 text-lg font-bold text-slate-900">Launch POS</p>
+          <p className="mt-1 text-xs font-medium text-emerald-700">
+            Open Qubilling web app →
           </p>
-          <p className="mt-1 text-xs text-emerald-700 font-medium">
-            Manage outlets →
-          </p>
-        </Link>
+        </a>
 
         <Link
-          href="/dashboard/devices"
+          href="/dashboard/software"
           className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs transition hover:border-slate-300"
         >
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Active Devices</span>
+            <span>Android APK &amp; Desktop</span>
             <MonitorSmartphone className="h-4 w-4 text-slate-600" aria-hidden="true" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
-            {activeDevices.length}{" "}
-            <span className="text-sm font-normal text-slate-500">
-              / {ctx.license?.max_devices ?? ctx.organization?.max_devices ?? 6}
-            </span>
-          </p>
-          <p className="mt-1 text-xs text-emerald-700 font-medium">
-            Manage devices & licenses →
+          <p className="mt-2 text-lg font-bold text-slate-900">Download</p>
+          <p className="mt-1 text-xs font-medium text-emerald-700">
+            Get APK &amp; installer →
           </p>
         </Link>
       </div>
 
-      {/* Trial & Subscription Detail Panel */}
+      {/* WhatsApp Payment / Activation Banner */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Trial & Subscription Health
+              Manage Outlets, Staff &amp; Devices inside Qubilling
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Calculated strictly from database timestamps. Upgrade anytime
-              before expiry — your historical billing records always remain
-              exportable.
+              All POS, staff roles, outlet settings, and live subscription
+              controls now live directly inside Qubilling. Need to activate or
+              renew your plan? Message us on WhatsApp.
             </p>
           </div>
-          <Link
-            href="/dashboard/subscription"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
-          >
-            <span>Manage subscription</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </div>
-
-        {countdown ? (
-          <div className="mt-5">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-600">
-              <span>
-                {countdown.daysLeft} of {countdown.totalDays} trial days left
-              </span>
-              <span>{countdown.progressPercent}% remaining</span>
-            </div>
-            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div
-                className={`h-full rounded-full ${
-                  countdown.isExpired ? "bg-amber-500" : "bg-emerald-600"
-                }`}
-                style={{ width: `${countdown.progressPercent}%` }}
-              />
-            </div>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={buildWhatsAppUrl(
+                `Hi! I want to activate/renew Qubill for ${ctx.userEmail} (${ctx.organization?.name ?? "Restaurant"}).`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              <span>Pay / Activate on WhatsApp</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+            <Link
+              href="/dashboard/subscription"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              <span>View Plans</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </div>
-        ) : null}
+        </div>
       </section>
 
       {/* Owner & Organization Summary */}

@@ -66,6 +66,8 @@ interface SubscriptionManagerProps {
   payments: Payment[];
   invoices: Invoice[];
   paymentsAvailable: boolean;
+  whatsappNumber?: string;
+  userEmail?: string;
 }
 
 function loadRazorpayScript(): Promise<boolean> {
@@ -91,6 +93,8 @@ export function SubscriptionManager({
   payments,
   invoices,
   paymentsAvailable,
+  whatsappNumber = "919993234987",
+  userEmail = "",
 }: SubscriptionManagerProps) {
   const router = useRouter();
   const [cycle, setCycle] = useState<BillingCycle>(
@@ -563,12 +567,20 @@ export function SubscriptionManager({
                     )}
                   </button>
                 ) : (
-                  <Link
-                    href="/dashboard/support"
-                    className="mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  <a
+                    href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
+                      `Hi! I would like to pay & activate the ${plan.name} (${cycle}) plan for ${userEmail || "my Qubill account"}.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition ${
+                      plan.is_popular
+                        ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                        : "bg-slate-900 text-white hover:bg-slate-800"
+                    }`}
                   >
-                    Contact Support to Activate
-                  </Link>
+                    Pay via WhatsApp
+                  </a>
                 )}
               </div>
             );

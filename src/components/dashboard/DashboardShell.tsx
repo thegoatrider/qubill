@@ -6,15 +6,11 @@ import {
   CreditCard,
   Download,
   ExternalLink,
-  HelpCircle,
   LayoutDashboard,
   LogOut,
-  MonitorSmartphone,
   ReceiptText,
   Shield,
-  Store,
   UserCog,
-  Users,
 } from "lucide-react";
 
 interface DashboardShellProps {
@@ -29,13 +25,9 @@ interface DashboardShellProps {
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { href: "/dashboard/profile", label: "Profile", icon: UserCog },
   { href: "/dashboard/subscription", label: "Subscription", icon: CreditCard },
-  { href: "/dashboard/outlets", label: "Outlets", icon: Store },
-  { href: "/dashboard/staff", label: "Staff & Roles", icon: Users },
-  { href: "/dashboard/devices", label: "Devices", icon: MonitorSmartphone },
-  { href: "/dashboard/software", label: "Software & PWA", icon: Download },
-  { href: "/dashboard/support", label: "Support", icon: HelpCircle },
+  { href: "/dashboard/software", label: "APK & App", icon: Download },
+  { href: "/dashboard/profile", label: "Account", icon: UserCog },
 ];
 
 export function DashboardShell({
