@@ -13,6 +13,7 @@ import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist"
 import { getAppConfig } from "@/lib/config";
 import { loadDashboardContext } from "@/lib/dashboard-data";
 import { hasActiveSoftwareAccess } from "@/lib/licensing";
+import { computeSubscriptionState } from "@/lib/manual-subscriptions";
 import { calculateTrialCountdown } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +62,12 @@ export default async function DashboardOverviewPage() {
 
   const activeDevices = ctx.devices.filter((d) => d.status === "active");
   const activeOutlets = ctx.outlets.filter((o) => (o.status ?? "active") === "active");
-  const access = hasActiveSoftwareAccess({
+  const manualSub = ctx.manualSubscription;
+  const manualState = computeSubscriptionState(manualSub);
+  const hasActiveManualSub =
+    manualState.status === "active" || manualState.status === "trial";
+
+  const baseAccess = hasActiveSoftwareAccess({
     isPlatformAdmin: Boolean(ctx.profile?.is_platform_admin),
     orgStatus: ctx.organization?.status ?? "active",
     subscriptionStatus: ctx.subscription?.status ?? null,
@@ -71,6 +77,13 @@ export default async function DashboardOverviewPage() {
     licenseStatus: ctx.license?.status ?? null,
     licenseExpiresAt: ctx.license?.expires_at ?? null,
   });
+  const access = hasActiveManualSub
+    ? {
+        allowed: true,
+        reason: "ok" as const,
+        inGracePeriod: false,
+      }
+    : baseAccess;
   const orgSettings =
     ctx.organization?.settings && typeof ctx.organization.settings === "object"
       ? ctx.organization.settings
@@ -83,8 +96,11 @@ export default async function DashboardOverviewPage() {
         orgSettings.fssai_number.trim().length > 0)
   );
 
-  const statusLabel =
-    sub?.status === "active"
+  const statusLabel = hasActiveManualSub
+    ? manualState.status === "trial"
+      ? "Trial Active"
+      : "Active Subscription"
+    : sub?.status === "active"
       ? "Active Subscription"
       : sub?.status === "complimentary"
         ? "Complimentary Access"
@@ -188,7 +204,10 @@ export default async function DashboardOverviewPage() {
           </div>
           <p className="mt-2 text-lg font-bold text-slate-900">{statusLabel}</p>
           <p className="mt-1 text-xs text-slate-500 capitalize">
-            Plan: {sub?.plan_slug ?? legacyTrial?.plan_slug ?? "growth"}
+            Plan:{" "}
+            {hasActiveManualSub && manualSub
+              ? manualSub.plan_name
+              : (sub?.plan_slug ?? legacyTrial?.plan_slug ?? "growth")}
           </p>
         </div>
 
@@ -198,16 +217,20 @@ export default async function DashboardOverviewPage() {
             <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
           </div>
           <p className="mt-2 text-2xl font-bold text-slate-900">
-            {sub?.status === "active" || sub?.status === "complimentary"
-              ? `${periodCountdown?.daysLeft ?? 0} days`
-              : `${countdown?.daysLeft ?? 0} days`}
+            {hasActiveManualSub
+              ? `${manualState.daysRemaining ?? 0} days`
+              : sub?.status === "active" || sub?.status === "complimentary"
+                ? `${periodCountdown?.daysLeft ?? 0} days`
+                : `${countdown?.daysLeft ?? 0} days`}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            {sub?.status === "active" || sub?.status === "complimentary"
-              ? `Renews / ends ${formatDate(sub.current_period_end)}`
-              : trialEnd
-                ? `Trial ends ${formatDate(trialEnd)}`
-                : "Not scheduled"}
+            {hasActiveManualSub && manualSub
+              ? `Valid until ${formatDate(manualSub.expires_at)}`
+              : sub?.status === "active" || sub?.status === "complimentary"
+                ? `Renews / ends ${formatDate(sub.current_period_end)}`
+                : trialEnd
+                  ? `Trial ends ${formatDate(trialEnd)}`
+                  : "Not scheduled"}
           </p>
         </div>
 

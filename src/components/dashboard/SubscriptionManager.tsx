@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import { Check, CreditCard, FileText, Gift, Loader2, Printer } from "lucide-react";
 import { formatPaise } from "@/lib/gst";
 import {
+  computeSubscriptionState,
+  type ManualSubscriptionRecord,
+} from "@/lib/manual-subscriptions";
+import {
   calculateTrialCountdown,
   formatCurrency,
   getCyclePriceSummary,
@@ -57,6 +61,7 @@ interface SubscriptionManagerProps {
   appName: string;
   organizationId: string;
   subscription: Subscription | null;
+  manualSubscription?: ManualSubscriptionRecord | null;
   plans: Plan[];
   payments: Payment[];
   invoices: Invoice[];
@@ -81,6 +86,7 @@ export function SubscriptionManager({
   appName,
   organizationId,
   subscription,
+  manualSubscription = null,
   plans,
   payments,
   invoices,
@@ -273,8 +279,62 @@ export function SubscriptionManager({
     subscription?.status === "cancelled" ||
     Boolean(trialCountdown?.isExpired);
 
+  const manualState = computeSubscriptionState(manualSubscription);
+  const hasManualRecord =
+    manualSubscription !== null && manualState.status !== "none";
+  const isManualActive =
+    manualState.status === "active" || manualState.status === "trial";
+
   return (
     <div className="space-y-6">
+      {hasManualRecord && manualSubscription ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">
+                  {manualSubscription.plan_name}
+                </h2>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    manualState.badge === "expired"
+                      ? "bg-red-100 text-red-800"
+                      : manualState.badge === "expiring_soon"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-emerald-100 text-emerald-800"
+                  }`}
+                >
+                  {manualState.badge === "expired"
+                    ? "Expired"
+                    : manualState.badge === "expiring_soon"
+                      ? `Expiring in ${manualState.daysRemaining}d (${manualState.status})`
+                      : manualState.status === "trial"
+                        ? `Trial Active (${manualState.daysRemaining}d left)`
+                        : `Active (${manualState.daysRemaining}d left)`}
+                </span>
+              </div>
+              <p className="mt-1.5 text-sm text-slate-600">
+                Started{" "}
+                <strong className="text-slate-900">
+                  {new Date(manualSubscription.starts_at).toLocaleDateString(
+                    "en-IN"
+                  )}
+                </strong>{" "}
+                · {isManualActive ? "Valid until" : "Expired on"}{" "}
+                <strong className="text-slate-900">
+                  {new Date(manualSubscription.expires_at).toLocaleDateString(
+                    "en-IN"
+                  )}
+                </strong>
+                {manualSubscription.amount_paid > 0
+                  ? ` · Paid ₹${Number(manualSubscription.amount_paid).toLocaleString("en-IN")} (${manualSubscription.payment_method})`
+                  : ` · ${manualSubscription.payment_method}`}
+              </p>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {/* Active Plan Summary */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div className="flex flex-wrap items-start justify-between gap-4">

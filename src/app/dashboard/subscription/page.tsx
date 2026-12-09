@@ -33,6 +33,7 @@ export default async function SubscriptionPage() {
           appName={appName}
           organizationId={ctx.organization.id}
           subscription={ctx.subscription}
+          manualSubscription={ctx.manualSubscription}
           plans={plans}
           payments={ctx.payments}
           invoices={ctx.invoices}
