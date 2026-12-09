@@ -44,4 +44,4 @@ create policy manual_subscriptions_admin_all
   using (private.is_platform_admin())
   with check (private.is_platform_admin());
 
-grant select on public.manual_subscriptions to authenticated;
+grant select, insert, update, delete on public.manual_subscriptions to authenticated;
