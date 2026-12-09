@@ -1,4 +1,5 @@
 import { getAppConfig } from "./config";
+import { resolveSubscriptionCorsOrigin } from "./manual-subscriptions";
 
 const DEFAULT_QUBILLING_ORIGINS = [
   "https://qubilling.vercel.app",
@@ -28,6 +29,24 @@ export function buildBillingCorsHeaders(
   const allowOrigin = allowed.includes(origin)
     ? origin
     : getAppConfig().billingAppUrl;
+
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Methods": methods,
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}
+
+export function buildSubscriptionCorsHeaders(
+  request: Request,
+  methods: string = "GET, OPTIONS"
+): Record<string, string> {
+  const allowOrigin = resolveSubscriptionCorsOrigin(
+    request.headers.get("origin"),
+    getAllowedBillingOrigins()
+  );
 
   return {
     "Access-Control-Allow-Origin": allowOrigin,

@@ -10,6 +10,7 @@ import {
 import { AdminConsole } from "@/components/admin/AdminConsole";
 import { getAdminDataClient, requirePlatformAdmin } from "@/lib/auth-server";
 import { getAppConfig } from "@/lib/config";
+import type { ManualSubscriptionRecord } from "@/lib/manual-subscriptions";
 import type {
   AppVersion,
   AuditLog,
@@ -78,6 +79,7 @@ export default async function AdminPage() {
     orgsRes,
     outletsRes,
     subsRes,
+    manualSubsRes,
     paymentsRes,
     invoicesRes,
     devicesRes,
@@ -103,6 +105,11 @@ export default async function AdminPage() {
       .limit(500),
     admin.from("outlets").select("*").limit(1000),
     admin.from("subscriptions").select("*").limit(500),
+    admin
+      .from("manual_subscriptions")
+      .select("*")
+      .order("expires_at", { ascending: true })
+      .limit(1000),
     admin
       .from("payments")
       .select("*")
@@ -212,6 +219,11 @@ export default async function AdminPage() {
           organizations={(orgsRes.data as Organization[] | null) ?? []}
           outlets={(outletsRes.data as Outlet[] | null) ?? []}
           subscriptions={(subsRes.data as Subscription[] | null) ?? []}
+          manualSubscriptions={
+            manualSubsRes.error
+              ? []
+              : ((manualSubsRes.data as ManualSubscriptionRecord[] | null) ?? [])
+          }
           payments={(paymentsRes.data as Payment[] | null) ?? []}
           invoices={(invoicesRes.data as Invoice[] | null) ?? []}
           devices={(devicesRes.data as Device[] | null) ?? []}

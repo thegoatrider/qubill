@@ -82,7 +82,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
             outlet_city: outletCity.trim(),
             plan_slug: initialPlan || "growth",
           },
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=/pricing`,
         },
       });
 
@@ -104,7 +104,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
 
       if (data.session) {
         await finalizeProvisioning();
-        router.replace("/dashboard/subscription");
+        router.replace("/pricing");
         router.refresh();
         return;
       }
@@ -134,7 +134,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
         type: "signup",
         email: email.trim().toLowerCase(),
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=/pricing`,
         },
       });
       if (resendError) {
@@ -167,8 +167,8 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
           <span className="font-semibold text-slate-900">
             {email.trim().toLowerCase()}
           </span>
-          . Click the link in that email to verify your account and open your
-          dashboard.
+          . Click the link in that email to verify your account and continue to
+          pricing.
         </p>
 
         {error ? (

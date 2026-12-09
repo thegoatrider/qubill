@@ -24,6 +24,7 @@ import {
   type AdminDataset,
 } from "@/lib/admin-reports";
 import { formatPaise } from "@/lib/gst";
+import type { ManualSubscriptionRecord } from "@/lib/manual-subscriptions";
 import type {
   AppVersion,
   AuditLog,
@@ -42,6 +43,7 @@ import type {
 import { AdminDownloadsView } from "./AdminDownloadsView";
 import { AdminPaymentsView } from "./AdminPaymentsView";
 import { AdminReportsView, triggerCsvDownload } from "./AdminReportsView";
+import { AdminSubscriptionsView } from "./AdminSubscriptionsView";
 
 interface AdminConsoleProps {
   adminUserId: string;
@@ -52,6 +54,7 @@ interface AdminConsoleProps {
   organizations: Organization[];
   outlets: Outlet[];
   subscriptions: Subscription[];
+  manualSubscriptions: ManualSubscriptionRecord[];
   payments: Payment[];
   invoices: Invoice[];
   devices: Device[];
@@ -64,6 +67,7 @@ interface AdminConsoleProps {
 
 type AdminTab =
   | "reports"
+  | "subscriptions"
   | "signups"
   | "payments"
   | "downloads"
@@ -83,6 +87,7 @@ export function AdminConsole({
   organizations,
   outlets,
   subscriptions,
+  manualSubscriptions,
   payments,
   invoices,
   devices,
@@ -269,6 +274,11 @@ export function AdminConsole({
               icon: <BarChart3 className="h-3.5 w-3.5" />,
             },
             {
+              id: "subscriptions",
+              label: `Subscriptions (${manualSubscriptions.length})`,
+              icon: <CalendarPlus className="h-3.5 w-3.5" />,
+            },
+            {
               id: "signups",
               label: `Signups (${signups.length})`,
               icon: <Users className="h-3.5 w-3.5" />,
@@ -342,6 +352,15 @@ export function AdminConsole({
               "Qubilling Demo Engine entitlement is active and valid for 10 years (25 outlets, 50 devices)."
             )
           }
+        />
+      ) : null}
+
+      {/* Manual Subscriptions Tab */}
+      {tab === "subscriptions" ? (
+        <AdminSubscriptionsView
+          profiles={profiles}
+          manualSubscriptions={manualSubscriptions}
+          plans={plans}
         />
       ) : null}
 
