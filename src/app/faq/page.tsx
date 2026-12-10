@@ -28,7 +28,7 @@ const FAQ_GROUPS = [
     items: [
       {
         q: "How do I log into the restaurant billing app?",
-        a: "Open the billing web app and sign in with the exact same email and password you created on this website. Both apps share one Supabase Auth identity.",
+        a: "Open Qubilling POS and sign in with the exact same email and password you created on this website.",
       },
       {
         q: "Why PWA instead of an APK download?",

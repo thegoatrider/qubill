@@ -63,12 +63,12 @@ const CAPABILITIES = [
   },
   {
     icon: KeyRound,
-    category: "Licensing & Security",
-    title: "Ed25519 device licensing & Postgres RLS",
+    category: "Access & Security",
+    title: "Private restaurant isolation & role-based access",
     points: [
-      "Database-enforced Row-Level Security isolating every restaurant",
-      "Asymmetrically signed device entitlements with offline grace periods",
-      "Instant device revocation from the owner dashboard",
+      "Strict per-restaurant data isolation across all outlets",
+      "Role-based access for owners, managers, cashiers, and kitchen staff",
+      "Fast account activation via WhatsApp",
     ],
   },
   {

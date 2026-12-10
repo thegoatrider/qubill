@@ -51,9 +51,9 @@ const TABS = [
     summary:
       "Add new restaurant outlets, enforce role-based access, and activate or revoke counter devices centrally from your dashboard.",
     points: [
-      "Strict database Row-Level Security per organization",
+      "Private data isolation for every restaurant & branch",
       "Per-outlet GSTIN, address, and counter assignments",
-      "Cryptographically signed device licensing with grace periods",
+      "Role-based staff access managed inside Qubilling",
     ],
   },
 ] as const;
@@ -114,31 +114,31 @@ export function ProductDemoTabs() {
         <div className="lg:col-span-5">
           <div className="rounded-2xl border border-slate-200 bg-slate-900 p-5 text-slate-100">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3 text-xs text-slate-400">
-              <span className="font-mono">app.ourdomain.com · PWA</span>
+              <span className="font-mono">Qubill POS · Web &amp; Android</span>
               <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-300">
-                Single Sign-On
+                Quick Start
               </span>
             </div>
             <div className="mt-4 space-y-3 text-xs">
               <div className="rounded-xl bg-slate-800/80 p-3">
-                <p className="text-slate-400">Step 1 · Unified Identity</p>
+                <p className="text-slate-400">Step 1 · Create Account</p>
                 <p className="mt-1 font-medium text-white">
-                  Sign in with your website email & password via shared Supabase
-                  Auth
+                  Sign up on this website with your restaurant email &amp;
+                  password
                 </p>
               </div>
               <div className="rounded-xl bg-slate-800/80 p-3">
-                <p className="text-slate-400">Step 2 · Select Outlet</p>
+                <p className="text-slate-400">Step 2 · Pay via WhatsApp</p>
                 <p className="mt-1 font-medium text-white">
-                  Automatic organization & outlet isolation enforced by Postgres
-                  RLS
+                  Choose a plan and message us on WhatsApp to complete payment
+                  and activate your account
                 </p>
               </div>
               <div className="rounded-xl bg-slate-800/80 p-3">
-                <p className="text-slate-400">Step 3 · Verified Entitlement</p>
+                <p className="text-slate-400">Step 3 · Start Billing</p>
                 <p className="mt-1 font-medium text-white">
-                  Cashfree subscription synced with signed Ed25519 device
-                  license
+                  Open Qubilling POS or install the Android APK and sign in with
+                  your email
                 </p>
               </div>
             </div>

@@ -54,9 +54,9 @@ const MAIN_FEATURES = [
   },
   {
     icon: Lock,
-    title: "Database-enforced tenant isolation",
+    title: "Private & isolated restaurant data",
     description:
-      "Postgres Row-Level Security and signed Ed25519 device licenses keep every restaurant's records strictly private.",
+      "Every restaurant's bills, outlets, and customer records stay strictly private and isolated to your account.",
   },
 ];
 
@@ -69,7 +69,7 @@ const FAQS = [
   {
     question: "Do I need a separate login for the billing app?",
     answer:
-      "No. Both this owner portal and the restaurant billing web app share a single Supabase Auth identity. Register once and log in everywhere with the exact same email and password.",
+      "No. Both this website and the Qubilling POS app use the exact same account. Register once here, complete payment on WhatsApp, and log in everywhere with the same email and password.",
   },
   {
     question: "How do I install the billing software on my counter devices?",
