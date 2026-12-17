@@ -2,11 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Calendar, Check, CheckCircle2, MessageCircle } from "lucide-react";
-import {
-  UPI_ACTIVATION_NOTE,
-  buildPlanWhatsAppUrl,
-} from "@/config/pricing";
+import { useRouter } from "next/navigation";
+import { Calendar, Check, CheckCircle2, CreditCard, Loader2 } from "lucide-react";
 import { formatCurrency, getCyclePriceSummary } from "@/lib/pricing";
 import type { BillingCycle, Plan } from "@/lib/types";
 
@@ -16,11 +13,48 @@ export interface ActiveSubscriptionSummary {
   expiresAt: string | null;
 }
 
+interface RazorpaySuccessResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  prefill?: {
+    name?: string;
+    email?: string;
+    contact?: string;
+  };
+  theme?: {
+    color?: string;
+  };
+  handler: (response: RazorpaySuccessResponse) => void | Promise<void>;
+  modal?: {
+    ondismiss?: () => void;
+  };
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: RazorpayOptions) => {
+      open: () => void;
+    };
+  }
+}
+
 interface PricingPageClientProps {
   plans: Plan[];
-  customerName?: string | null;
-  customerEmail?: string | null;
+  isLoggedIn?: boolean;
+  organizationId?: string | null;
+  paymentsAvailable?: boolean;
   activeSubscription?: ActiveSubscriptionSummary | null;
+  expiredAt?: string | null;
 }
 
 const CYCLES: { id: BillingCycle; label: string; badge?: string }[] = [
@@ -35,7 +69,7 @@ const CYCLE_LABELS: Record<BillingCycle, string> = {
   annual: "Annual",
 };
 
-function formatExpiryDate(isoDate: string | null): string {
+function formatDate(isoDate: string | null): string {
   if (!isoDate) return "Active";
   const parsed = new Date(isoDate);
   if (Number.isNaN(parsed.getTime())) return "Active";
@@ -46,23 +80,135 @@ function formatExpiryDate(isoDate: string | null): string {
   });
 }
 
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window !== "undefined" && window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export function PricingPageClient({
   plans,
-  customerName,
-  customerEmail,
+  isLoggedIn = false,
+  organizationId = null,
+  paymentsAvailable = false,
   activeSubscription,
+  expiredAt = null,
 }: PricingPageClientProps) {
+  const router = useRouter();
   const [cycle, setCycle] = useState<BillingCycle>("annual");
+  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleRazorpayCheckout(planSlug: string) {
+    if (!organizationId) {
+      router.push(
+        `/dashboard/subscription?plan=${encodeURIComponent(planSlug)}&cycle=${encodeURIComponent(cycle)}`
+      );
+      return;
+    }
+
+    setError(null);
+    setLoadingPlan(planSlug);
+
+    try {
+      const orderRes = await fetch("/api/billing/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationId,
+          planSlug,
+          billingCycle: cycle,
+        }),
+      });
+      const orderData = await orderRes.json();
+
+      if (!orderRes.ok) {
+        setError(
+          orderData.error ||
+            "Unable to start Razorpay checkout right now. Please try again."
+        );
+        return;
+      }
+
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) {
+        setError(
+          "Unable to load Razorpay checkout. Please check your connection and try again."
+        );
+        return;
+      }
+
+      const razorpay = new window.Razorpay({
+        key: orderData.keyId,
+        amount: orderData.amountPaise,
+        currency: orderData.currency || "INR",
+        name: "Qubill",
+        description: `${orderData.planName} (${cycle}) — ${orderData.organizationName}`,
+        order_id: orderData.orderId,
+        prefill: {
+          name: orderData.customerName || "",
+          email: orderData.customerEmail || "",
+          contact: orderData.customerPhone || "",
+        },
+        theme: { color: "#059669" },
+        handler: async (response) => {
+          setVerifying(true);
+          try {
+            const verifyRes = await fetch("/api/billing/verify-payment", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                organizationId,
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              }),
+            });
+            const verifyData = await verifyRes.json();
+            if (!verifyRes.ok) {
+              setError(
+                verifyData.error ||
+                  "Could not confirm your payment. Please contact support."
+              );
+              return;
+            }
+            router.push("/dashboard");
+            router.refresh();
+          } catch (err) {
+            setError(
+              err instanceof Error ? err.message : "Could not verify payment."
+            );
+          } finally {
+            setVerifying(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setLoadingPlan(null);
+          },
+        },
+      });
+
+      razorpay.open();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unexpected checkout error."
+      );
+    } finally {
+      setLoadingPlan(null);
+    }
+  }
 
   if (activeSubscription) {
-    const renewHref = buildPlanWhatsAppUrl({
-      planName: activeSubscription.planName,
-      customerName,
-      customerEmail,
-      cycleLabel: CYCLE_LABELS[activeSubscription.billingCycle],
-      isRenewal: true,
-    });
-
     return (
       <section className="border-t border-slate-200/80 bg-slate-50/70 py-14 sm:py-20">
         <div className="mx-auto max-w-2xl px-4 sm:px-6">
@@ -100,21 +246,19 @@ export function PricingPageClient({
                     className="h-4 w-4 text-emerald-600"
                     aria-hidden="true"
                   />
-                  <span>{formatExpiryDate(activeSubscription.expiresAt)}</span>
+                  <span>{formatDate(activeSubscription.expiresAt)}</span>
                 </p>
               </div>
             </div>
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <a
-                href={renewHref}
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href="/dashboard/subscription"
                 className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
               >
-                <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                <span>Renew on WhatsApp</span>
-              </a>
+                <CreditCard className="h-4 w-4" aria-hidden="true" />
+                <span>Manage / Upgrade Plan</span>
+              </Link>
 
               <Link
                 href="/dashboard"
@@ -135,6 +279,18 @@ export function PricingPageClient({
       className="scroll-mt-20 border-t border-slate-200/80 bg-slate-50/70 py-14 sm:py-20"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        {expiredAt ? (
+          <div className="mx-auto mb-8 max-w-3xl rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-center">
+            <p className="text-sm font-bold text-red-900">
+              Your subscription has expired ({formatDate(expiredAt)})
+            </p>
+            <p className="mt-1 text-xs text-red-800">
+              Select a plan and duration below to recharge via Razorpay and
+              restore access immediately.
+            </p>
+          </div>
+        ) : null}
+
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-sm font-semibold tracking-wide text-emerald-700 uppercase">
             Simple, transparent pricing
@@ -143,8 +299,8 @@ export function PricingPageClient({
             Plans built for every restaurant size
           </h1>
           <p className="mt-3 text-base text-slate-600">
-            Switch between monthly, quarterly, and annual billing cycles to
-            compare plans for your outlets.
+            Select your plan and billing duration. Your account activates
+            instantly upon Razorpay payment confirmation.
           </p>
 
           <div
@@ -185,6 +341,22 @@ export function PricingPageClient({
           </div>
         </div>
 
+        {verifying ? (
+          <div className="mx-auto mt-6 flex max-w-xl items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+            <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+            <span>Confirming your payment and activating your account...</span>
+          </div>
+        ) : null}
+
+        {error ? (
+          <div
+            role="alert"
+            className="mx-auto mt-6 max-w-xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-center text-sm text-red-700"
+          >
+            {error}
+          </div>
+        ) : null}
+
         <div className="mt-10 grid gap-6 lg:grid-cols-3">
           {plans.map((plan) => {
             const summary = getCyclePriceSummary(plan, cycle);
@@ -196,18 +368,12 @@ export function PricingPageClient({
               summary.totalPrice,
               plan.currency
             );
-            const priceLabel =
-              summary.months === 1
-                ? `${monthlyFormatted}/mo`
-                : `${totalFormatted} (${monthlyFormatted}/mo)`;
 
-            const whatsappHref = buildPlanWhatsAppUrl({
-              planName: plan.name,
-              customerName,
-              customerEmail,
-              cycleLabel: CYCLE_LABELS[cycle],
-              priceLabel,
-            });
+            const canPayDirectly =
+              isLoggedIn && Boolean(organizationId) && paymentsAvailable;
+            const ctaHref = isLoggedIn
+              ? `/dashboard/subscription?plan=${encodeURIComponent(plan.slug)}&cycle=${encodeURIComponent(cycle)}`
+              : `/signup?plan=${encodeURIComponent(plan.slug)}&cycle=${encodeURIComponent(cycle)}`;
 
             return (
               <article
@@ -261,26 +427,60 @@ export function PricingPageClient({
                   ))}
                 </ul>
 
-                <a
-                  href={whatsappHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`mt-8 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
-                    plan.is_popular
-                      ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                      : "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
-                  }`}
-                >
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  <span>Choose {plan.name}</span>
-                </a>
+                {canPayDirectly ? (
+                  <button
+                    type="button"
+                    disabled={loadingPlan === plan.slug || verifying}
+                    onClick={() => handleRazorpayCheckout(plan.slug)}
+                    className={`mt-8 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                      plan.is_popular
+                        ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                        : "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
+                    }`}
+                  >
+                    {loadingPlan === plan.slug ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Opening Razorpay...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard className="h-4 w-4" aria-hidden="true" />
+                        <span>
+                          {expiredAt
+                            ? `Recharge ${plan.name}`
+                            : `Pay & Activate ${plan.name}`}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <Link
+                    href={ctaHref}
+                    className={`mt-8 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+                      plan.is_popular
+                        ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                        : "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
+                    }`}
+                  >
+                    <CreditCard className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {isLoggedIn
+                        ? expiredAt
+                          ? `Recharge ${plan.name}`
+                          : `Subscribe to ${plan.name}`
+                        : `Choose ${plan.name}`}
+                    </span>
+                  </Link>
+                )}
               </article>
             );
           })}
         </div>
 
         <p className="mt-8 text-center text-sm font-medium text-slate-700">
-          {UPI_ACTIVATION_NOTE}
+          Instant activation via Razorpay · Automatic GST tax invoice after
+          payment
         </p>
 
         <p className="mt-2 text-center text-xs text-slate-500">

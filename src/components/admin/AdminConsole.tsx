@@ -5,11 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   Ban,
   BarChart3,
-  CalendarPlus,
   CheckCircle2,
   CreditCard,
   Download,
-  Gift,
   Loader2,
   Search,
   Shield,
@@ -24,7 +22,6 @@ import {
   type AdminDataset,
 } from "@/lib/admin-reports";
 import { formatPaise } from "@/lib/gst";
-import type { ManualSubscriptionRecord } from "@/lib/manual-subscriptions";
 import type {
   AppVersion,
   AuditLog,
@@ -43,7 +40,6 @@ import type {
 import { AdminDownloadsView } from "./AdminDownloadsView";
 import { AdminPaymentsView } from "./AdminPaymentsView";
 import { AdminReportsView, triggerCsvDownload } from "./AdminReportsView";
-import { AdminSubscriptionsView } from "./AdminSubscriptionsView";
 
 interface AdminConsoleProps {
   adminUserId: string;
@@ -54,7 +50,6 @@ interface AdminConsoleProps {
   organizations: Organization[];
   outlets: Outlet[];
   subscriptions: Subscription[];
-  manualSubscriptions: ManualSubscriptionRecord[];
   payments: Payment[];
   invoices: Invoice[];
   devices: Device[];
@@ -67,7 +62,6 @@ interface AdminConsoleProps {
 
 type AdminTab =
   | "reports"
-  | "subscriptions"
   | "signups"
   | "payments"
   | "downloads"
@@ -87,7 +81,6 @@ export function AdminConsole({
   organizations,
   outlets,
   subscriptions,
-  manualSubscriptions,
   payments,
   invoices,
   devices,
@@ -274,11 +267,6 @@ export function AdminConsole({
               icon: <BarChart3 className="h-3.5 w-3.5" />,
             },
             {
-              id: "subscriptions",
-              label: `Subscriptions (${manualSubscriptions.length})`,
-              icon: <CalendarPlus className="h-3.5 w-3.5" />,
-            },
-            {
               id: "signups",
               label: `Signups (${signups.length})`,
               icon: <Users className="h-3.5 w-3.5" />,
@@ -352,15 +340,6 @@ export function AdminConsole({
               "Qubilling Demo Engine entitlement is active and valid for 10 years (25 outlets, 50 devices)."
             )
           }
-        />
-      ) : null}
-
-      {/* Manual Subscriptions Tab */}
-      {tab === "subscriptions" ? (
-        <AdminSubscriptionsView
-          profiles={profiles}
-          manualSubscriptions={manualSubscriptions}
-          plans={plans}
         />
       ) : null}
 
@@ -501,47 +480,6 @@ export function AdminConsole({
 
                       {orgId ? (
                         <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            disabled={busyKey === `extend:${orgId}`}
-                            onClick={() =>
-                              runAction(
-                                `extend:${orgId}`,
-                                {
-                                  action: "extend_trial",
-                                  organizationId: orgId,
-                                  extraDays: 30,
-                                },
-                                `Extended trial for ${row.organizationName} by 30 days.`
-                              )
-                            }
-                            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                          >
-                            <CalendarPlus className="h-3.5 w-3.5" />
-                            <span>+30d Trial</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={busyKey === `comp:${orgId}`}
-                            onClick={() =>
-                              runAction(
-                                `comp:${orgId}`,
-                                {
-                                  action: "grant_complimentary",
-                                  organizationId: orgId,
-                                  months: 3,
-                                  reason: "Platform admin complimentary grant",
-                                },
-                                `Granted 3 months complimentary access to ${row.organizationName}.`
-                              )
-                            }
-                            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-                          >
-                            <Gift className="h-3.5 w-3.5" />
-                            <span>Complimentary 3m</span>
-                          </button>
-
                           {row.organizationStatus === "active" ? (
                             <button
                               type="button"

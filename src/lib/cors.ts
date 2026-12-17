@@ -1,5 +1,20 @@
 import { getAppConfig } from "./config";
-import { resolveSubscriptionCorsOrigin } from "./manual-subscriptions";
+
+function resolveSubscriptionCorsOrigin(
+  originHeader: string | null,
+  allowedOrigins: string[]
+): string {
+  const origin = originHeader?.replace(/\/$/, "") ?? "";
+  if (
+    origin &&
+    (allowedOrigins.includes(origin) ||
+      origin === "https://localhost" ||
+      origin === "capacitor://localhost")
+  ) {
+    return origin;
+  }
+  return allowedOrigins[0] || "https://qubilling.vercel.app";
+}
 
 const DEFAULT_QUBILLING_ORIGINS = [
   "https://qubilling.vercel.app",

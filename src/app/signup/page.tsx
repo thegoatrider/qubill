@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 interface SignupPageProps {
-  searchParams: Promise<{ plan?: string }>;
+  searchParams: Promise<{ plan?: string; cycle?: string }>;
 }
 
 export default async function SignupPage({ searchParams }: SignupPageProps) {
@@ -29,7 +29,11 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
           <span className="text-lg">{appName}</span>
         </Link>
 
-        <SignupForm appName={appName} initialPlan={params.plan} />
+        <SignupForm
+          appName={appName}
+          initialPlan={params.plan}
+          initialCycle={params.cycle}
+        />
       </div>
     </div>
   );

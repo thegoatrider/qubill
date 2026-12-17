@@ -188,12 +188,38 @@ export interface SoftwareAccessResult {
   allowed: boolean;
   reason:
     | "active"
-    | "trialing"
     | "complimentary"
     | "demo_engine"
-    | "trial_not_claimed"
     | "payment_required"
+    | "expired"
     | "suspended";
+}
+
+export type LiveSubscriptionStatus = "active" | "expired" | "none";
+
+export function computeLiveSubscriptionStatus(
+  sub: {
+    status?: string | null;
+    current_period_end?: string | null;
+  } | null | undefined,
+  now: Date = new Date()
+): LiveSubscriptionStatus {
+  if (!sub) return "none";
+
+  const status = sub.status ?? "none";
+  if (status === "active" || status === "complimentary") {
+    if (!sub.current_period_end) {
+      return status === "complimentary" ? "active" : "expired";
+    }
+    const endMs = new Date(sub.current_period_end).getTime();
+    return Number.isFinite(endMs) && endMs > now.getTime() ? "active" : "expired";
+  }
+
+  if (status === "expired" || status === "cancelled" || status === "past_due") {
+    return "expired";
+  }
+
+  return "none";
 }
 
 export function hasActiveSoftwareAccess(
@@ -218,39 +244,40 @@ export function hasActiveSoftwareAccess(
   }
 
   if (params.licenseStatus === "revoked" || params.licenseStatus === "expired") {
-    return { allowed: false, reason: "payment_required" };
+    return {
+      allowed: false,
+      reason: params.licenseStatus === "expired" ? "expired" : "payment_required",
+    };
   }
 
   const nowMs = now.getTime();
   const subStatus = params.subscriptionStatus ?? "none";
 
   if (subStatus === "complimentary") {
-    return { allowed: true, reason: "complimentary" };
-  }
-
-  if (subStatus === "active") {
     if (!params.currentPeriodEnd) {
-      return { allowed: true, reason: "active" };
+      return { allowed: true, reason: "complimentary" };
     }
     const endMs = new Date(params.currentPeriodEnd).getTime();
     if (Number.isFinite(endMs) && endMs > nowMs) {
-      return { allowed: true, reason: "active" };
+      return { allowed: true, reason: "complimentary" };
     }
-    return { allowed: false, reason: "payment_required" };
+    return { allowed: false, reason: "expired" };
   }
 
-  if (subStatus === "trialing") {
-    if (params.trialClaimed === false) {
-      return { allowed: false, reason: "trial_not_claimed" };
+  if (subStatus === "active") {
+    const endIso = params.currentPeriodEnd || params.licenseExpiresAt;
+    if (!endIso) {
+      return { allowed: false, reason: "payment_required" };
     }
-    const trialEndIso = params.trialEndsAt || params.licenseExpiresAt;
-    if (trialEndIso) {
-      const endMs = new Date(trialEndIso).getTime();
-      if (Number.isFinite(endMs) && endMs > nowMs) {
-        return { allowed: true, reason: "trialing" };
-      }
+    const endMs = new Date(endIso).getTime();
+    if (Number.isFinite(endMs) && endMs > nowMs) {
+      return { allowed: true, reason: "active" };
     }
-    return { allowed: false, reason: "payment_required" };
+    return { allowed: false, reason: "expired" };
+  }
+
+  if (subStatus === "expired" || subStatus === "cancelled" || subStatus === "past_due") {
+    return { allowed: false, reason: "expired" };
   }
 
   return { allowed: false, reason: "payment_required" };

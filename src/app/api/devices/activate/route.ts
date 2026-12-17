@@ -136,11 +136,11 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            access.reason === "trial_not_claimed"
-              ? "Please claim your 45-day free trial or choose a plan before activating counter devices."
-              : "Your 45-day free trial or subscription has ended. Please subscribe to activate billing devices.",
+            access.reason === "expired"
+              ? "Your subscription has expired. Please recharge via Razorpay to activate billing devices."
+              : "An active paid subscription is required before activating counter devices.",
           entitlement: evaluation,
-          requiresPayment: access.reason === "payment_required",
+          requiresPayment: true,
         },
         { status: 402, headers }
       );

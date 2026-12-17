@@ -2,12 +2,11 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getAppConfig } from "@/lib/config";
 import { buildBillingCorsHeaders } from "@/lib/cors";
-import { evaluateEntitlement } from "@/lib/licensing";
 import {
-  computeSubscriptionState,
-  type ManualSubscriptionRecord,
-} from "@/lib/manual-subscriptions";
-import { calculateTrialCountdown } from "@/lib/pricing";
+  computeLiveSubscriptionStatus,
+  evaluateEntitlement,
+  hasActiveSoftwareAccess,
+} from "@/lib/licensing";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
 
@@ -72,7 +71,7 @@ export async function GET(request: Request) {
     // All queries below run strictly under Postgres RLS for `auth.uid() = user.id`.
     // Scope explicitly to this user's own active memberships so platform admins
     // signing into Qubilling as the Demo Engine only receive their own demo workspace.
-    const [{ data: profile }, { data: initialMemberships }, manualSubRes] =
+    const [{ data: profile }, { data: initialMemberships }] =
       await Promise.all([
         supabase
           .from("profiles")
@@ -84,22 +83,9 @@ export async function GET(request: Request) {
           .select("organization_id, role, status")
           .eq("user_id", user.id)
           .eq("status", "active"),
-        supabase
-          .from("manual_subscriptions")
-          .select("*")
-          .eq("user_id", user.id)
-          .maybeSingle(),
       ]);
 
-    const manualSub = manualSubRes.error
-      ? null
-      : ((manualSubRes.data as ManualSubscriptionRecord | null) ?? null);
-    const manualState = computeSubscriptionState(manualSub);
     const isPlatformAdmin = Boolean(profile?.is_platform_admin);
-    const hasManualAccess =
-      isPlatformAdmin ||
-      manualState.status === "active" ||
-      manualState.status === "trial";
     let memberships = initialMemberships ?? [];
 
     if (isPlatformAdmin && memberships.length === 0) {
@@ -156,22 +142,15 @@ export async function GET(request: Request) {
       memberships.map((m) => [m.organization_id, m.role])
     );
 
+    const now = new Date();
     const payload = (orgs ?? []).map((org) => {
       const sub = (subs ?? []).find((s) => s.organization_id === org.id) ?? null;
       const lic =
         (licenses ?? []).find((l) => l.organization_id === org.id) ?? null;
 
-      const trialInfo = sub
-        ? calculateTrialCountdown(
-            sub.trial_started_at,
-            sub.trial_ends_at,
-            sub.status === "active" || sub.status === "complimentary"
-              ? "converted"
-              : sub.status === "expired" || sub.status === "cancelled"
-                ? "expired"
-                : "active"
-          )
-        : null;
+      const liveStatus = isPlatformAdmin
+        ? "active"
+        : computeLiveSubscriptionStatus(sub, now);
 
       const entitlement = lic
         ? evaluateEntitlement({
@@ -181,11 +160,35 @@ export async function GET(request: Request) {
           })
         : null;
 
-      const access = {
-        allowed: hasManualAccess && (org.status ?? "active") === "active",
-      };
+      const access = hasActiveSoftwareAccess(
+        {
+          isPlatformAdmin,
+          orgStatus: org.status ?? "active",
+          subscriptionStatus: sub?.status ?? null,
+          currentPeriodEnd: sub?.current_period_end ?? null,
+          licenseStatus: lic?.status ?? null,
+          licenseExpiresAt: lic?.expires_at ?? null,
+        },
+        now
+      );
+
+      const daysRemaining =
+        sub?.current_period_end && liveStatus === "active"
+          ? Math.max(
+              0,
+              Math.ceil(
+                (new Date(sub.current_period_end).getTime() - now.getTime()) /
+                  86_400_000
+              )
+            )
+          : 0;
 
       const { siteUrl } = getAppConfig();
+      const expiredMessage = access.allowed
+        ? null
+        : access.reason === "suspended"
+          ? "Your organization is suspended. Please contact support."
+          : "Your subscription has expired. Please recharge to continue using Qubill.";
 
       return {
         ...org,
@@ -194,7 +197,8 @@ export async function GET(request: Request) {
         subscription: sub
           ? {
               ...sub,
-              days_remaining: trialInfo?.daysLeft ?? 0,
+              live_status: liveStatus,
+              days_remaining: daysRemaining,
             }
           : null,
         license: lic
@@ -202,9 +206,12 @@ export async function GET(request: Request) {
               ...lic,
               effective_status: access.allowed
                 ? "active"
-                : (entitlement?.effectiveStatus ?? "expired"),
+                : (entitlement?.effectiveStatus === "revoked"
+                    ? "revoked"
+                    : "expired"),
               can_bill: access.allowed,
               requires_payment: !access.allowed,
+              message: expiredMessage,
               payment_url: `${siteUrl}/dashboard/subscription`,
               allow_data_export: true,
             }
@@ -212,6 +219,7 @@ export async function GET(request: Request) {
               effective_status: access.allowed ? "active" : "expired",
               can_bill: access.allowed,
               requires_payment: !access.allowed,
+              message: expiredMessage,
               payment_url: `${siteUrl}/dashboard/subscription`,
               allow_data_export: true,
             },
@@ -227,11 +235,6 @@ export async function GET(request: Request) {
           phone: profile?.phone ?? "",
           is_platform_admin: isPlatformAdmin,
           is_demo_engine: isPlatformAdmin,
-        },
-        manual_subscription: {
-          status: manualState.status,
-          plan_name: manualSub?.plan_name ?? null,
-          expires_at: manualSub?.expires_at ?? null,
         },
         organizations: payload,
       },

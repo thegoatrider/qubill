@@ -6,14 +6,14 @@ import {
   ExternalLink,
   MonitorSmartphone,
   ShieldCheck,
-  Store,
   User,
 } from "lucide-react";
-import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
-import { getAppConfig, buildWhatsAppUrl } from "@/lib/config";
+import { getAppConfig } from "@/lib/config";
 import { loadDashboardContext } from "@/lib/dashboard-data";
-import { computeSubscriptionState } from "@/lib/manual-subscriptions";
-import { calculateTrialCountdown } from "@/lib/pricing";
+import {
+  computeLiveSubscriptionStatus,
+  hasActiveSoftwareAccess,
+} from "@/lib/licensing";
 
 export const dynamic = "force-dynamic";
 
@@ -34,76 +34,45 @@ export default async function DashboardOverviewPage() {
   const ctx = await loadDashboardContext();
 
   const sub = ctx.subscription;
-  const legacyTrial = ctx.legacyTrial;
-  const trialStart = sub?.trial_started_at ?? legacyTrial?.started_at ?? null;
-  const trialEnd = sub?.trial_ends_at ?? legacyTrial?.trial_ends_at ?? null;
-
-  const normalizedStatus: "active" | "expired" | "converted" =
-    sub?.status === "active" || sub?.status === "complimentary"
-      ? "converted"
-      : sub?.status === "expired" || sub?.status === "cancelled"
-        ? "expired"
-        : legacyTrial?.status ?? "active";
-
-  const countdown =
-    trialStart && trialEnd
-      ? calculateTrialCountdown(trialStart, trialEnd, normalizedStatus)
-      : null;
-
-  const periodCountdown =
-    sub?.current_period_start && sub?.current_period_end
-      ? calculateTrialCountdown(
-          sub.current_period_start,
-          sub.current_period_end,
-          "active"
-        )
-      : null;
-
-  const activeDevices = ctx.devices.filter((d) => d.status === "active");
-  const activeOutlets = ctx.outlets.filter((o) => (o.status ?? "active") === "active");
-  const manualSub = ctx.manualSubscription;
-  const manualState = computeSubscriptionState(manualSub);
-  const hasActiveManualSub =
-    manualState.status === "active" || manualState.status === "trial";
+  const now = new Date();
   const isAdmin = Boolean(ctx.profile?.is_platform_admin);
 
-  const access =
-    (isAdmin || hasActiveManualSub) &&
-    (ctx.organization?.status ?? "active") === "active"
-      ? {
-          allowed: true,
-          reason: "ok" as const,
-          inGracePeriod: false,
-        }
-      : {
-          allowed: false,
-          reason:
-            manualState.status === "expired"
-              ? ("subscription_expired" as const)
-              : ("trial_not_claimed" as const),
-          inGracePeriod: false,
-        };
-  const orgSettings =
-    ctx.organization?.settings && typeof ctx.organization.settings === "object"
-      ? ctx.organization.settings
-      : {};
-  const hasBusinessProfile = Boolean(
-    ctx.organization?.gstin?.trim() ||
-      (typeof orgSettings.billing_address === "string" &&
-        orgSettings.billing_address.trim().length > 0) ||
-      (typeof orgSettings.fssai_number === "string" &&
-        orgSettings.fssai_number.trim().length > 0)
+  const access = hasActiveSoftwareAccess(
+    {
+      isPlatformAdmin: isAdmin,
+      orgStatus: ctx.organization?.status ?? "active",
+      subscriptionStatus: sub?.status ?? null,
+      currentPeriodEnd: sub?.current_period_end ?? null,
+      licenseStatus: ctx.license?.status ?? null,
+      licenseExpiresAt: ctx.license?.expires_at ?? null,
+    },
+    now
   );
+
+  const liveStatus = isAdmin ? "active" : computeLiveSubscriptionStatus(sub, now);
+  const hasPaidBefore = ctx.payments.some((p) => p.status === "captured");
+  const isExpiredAfterPaying = !access.allowed && (hasPaidBefore || liveStatus === "expired");
+
+  const daysRemaining =
+    access.allowed && sub?.current_period_end
+      ? Math.max(
+          0,
+          Math.ceil(
+            (new Date(sub.current_period_end).getTime() - now.getTime()) /
+              86_400_000
+          )
+        )
+      : 0;
 
   const statusLabel = isAdmin
     ? "Admin / Demo Engine"
-    : hasActiveManualSub
-      ? manualState.status === "trial"
-        ? "Trial Active"
+    : access.allowed
+      ? daysRemaining <= 7 && sub?.current_period_end
+        ? "Expiring Soon"
         : "Active Subscription"
-      : manualState.status === "expired"
+      : isExpiredAfterPaying
         ? "Subscription Expired"
-        : "Inactive";
+        : "Payment Required";
 
   return (
     <div className="space-y-6">
@@ -144,7 +113,13 @@ export default async function DashboardOverviewPage() {
                 : "bg-amber-500 text-slate-950 shadow-xs hover:bg-amber-400"
             }`}
           >
-            <span>{access.allowed ? "Upgrade plan" : "Subscribe to Unlock"}</span>
+            <span>
+              {access.allowed
+                ? "Manage / Upgrade Plan"
+                : isExpiredAfterPaying
+                  ? "Recharge Now"
+                  : "Choose Plan & Pay"}
+            </span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
@@ -153,22 +128,26 @@ export default async function DashboardOverviewPage() {
       {!access.allowed ? (
         <section
           className={`rounded-2xl border p-5 shadow-2xs ${
-            access.reason === "trial_not_claimed"
-              ? "border-emerald-200 bg-emerald-50"
+            isExpiredAfterPaying
+              ? "border-red-300 bg-red-50"
               : "border-amber-300 bg-amber-50"
           }`}
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
-                {access.reason === "trial_not_claimed"
-                  ? "Choose a plan or claim your 45-day free trial to start billing"
-                  : "Your 45-day free trial is up — payment is required"}
+                {isExpiredAfterPaying
+                  ? "Your subscription has expired"
+                  : "Complete payment to activate your account"}
               </h2>
               <p className="mt-0.5 text-xs text-slate-700">
-                {access.reason === "trial_not_claimed"
-                  ? "View our plans and click Claim Your 45-Day Free Trial to unlock Qubilling POS for your restaurant."
-                  : "Subscribe to a plan to restore access to Qubilling POS. Your restaurant data and historical invoices remain safe."}
+                {isExpiredAfterPaying
+                  ? `Your plan expired${
+                      sub?.current_period_end
+                        ? ` on ${formatDate(sub.current_period_end)}`
+                        : ""
+                    }. Please recharge via Razorpay to restore access to Qubill POS. Your restaurant data remains safe.`
+                  : "Select a plan and billing duration and complete payment via Razorpay. Your account and POS access activate immediately upon confirmation."}
               </p>
             </div>
             <Link
@@ -176,9 +155,7 @@ export default async function DashboardOverviewPage() {
               className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
             >
               <span>
-                {access.reason === "trial_not_claimed"
-                  ? "View Plans & Claim 45-Day Trial"
-                  : "Choose a Plan & Pay"}
+                {isExpiredAfterPaying ? "Recharge & Renew" : "Choose a Plan & Pay"}
               </span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
@@ -191,14 +168,19 @@ export default async function DashboardOverviewPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
             <span>Status</span>
-            <CalendarClock className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            <CalendarClock
+              className={`h-4 w-4 ${
+                access.allowed ? "text-emerald-600" : "text-red-500"
+              }`}
+              aria-hidden="true"
+            />
           </div>
           <p className="mt-2 text-lg font-bold text-slate-900">{statusLabel}</p>
           <p className="mt-1 text-xs text-slate-500 capitalize">
             Plan:{" "}
-            {manualSub?.plan_name
-              ? manualSub.plan_name
-              : "None (Activation Required)"}
+            {access.allowed || hasPaidBefore
+              ? `${sub?.plan_slug ?? "growth"} (${sub?.billing_cycle ?? "monthly"})`
+              : "Not activated yet"}
           </p>
         </div>
 
@@ -208,32 +190,48 @@ export default async function DashboardOverviewPage() {
             <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
           </div>
           <p className="mt-2 text-2xl font-bold text-slate-900">
-            {hasActiveManualSub ? `${manualState.daysRemaining ?? 0} days` : "0 days"}
+            {access.allowed ? `${daysRemaining} days` : "0 days"}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            {hasActiveManualSub && manualSub
-              ? `Valid until ${formatDate(manualSub.expires_at)}`
-              : manualState.status === "expired" && manualSub
-                ? `Expired ${formatDate(manualSub.expires_at)}`
-                : "Awaiting admin activation"}
+            {access.allowed && sub?.current_period_end
+              ? `Valid until ${formatDate(sub.current_period_end)}`
+              : isExpiredAfterPaying && sub?.current_period_end
+                ? `Expired ${formatDate(sub.current_period_end)}`
+                : "Awaiting Razorpay payment"}
           </p>
         </div>
 
-        <a
-          href={billingAppUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs transition hover:border-emerald-300"
-        >
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Qubilling App</span>
-            <ExternalLink className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-lg font-bold text-slate-900">Launch POS</p>
-          <p className="mt-1 text-xs font-medium text-emerald-700">
-            Open Qubilling web app →
-          </p>
-        </a>
+        {access.allowed ? (
+          <a
+            href={billingAppUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs transition hover:border-emerald-300"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+              <span>Qubilling App</span>
+              <ExternalLink className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            </div>
+            <p className="mt-2 text-lg font-bold text-slate-900">Launch POS</p>
+            <p className="mt-1 text-xs font-medium text-emerald-700">
+              Open Qubilling web app →
+            </p>
+          </a>
+        ) : (
+          <Link
+            href="/dashboard/subscription"
+            className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5 shadow-2xs transition hover:border-amber-300"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-amber-800">
+              <span>Qubilling App</span>
+              <ArrowRight className="h-4 w-4 text-amber-700" aria-hidden="true" />
+            </div>
+            <p className="mt-2 text-lg font-bold text-slate-900">Locked</p>
+            <p className="mt-1 text-xs font-medium text-amber-800">
+              {isExpiredAfterPaying ? "Recharge to unlock →" : "Pay to activate →"}
+            </p>
+          </Link>
+        )}
 
         <Link
           href="/dashboard/software"
@@ -250,49 +248,13 @@ export default async function DashboardOverviewPage() {
         </Link>
       </div>
 
-      {/* WhatsApp Payment / Activation Banner */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Manage Outlets, Staff &amp; Devices inside Qubilling
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              All POS, staff roles, outlet settings, and live subscription
-              controls now live directly inside Qubilling. Need to activate or
-              renew your plan? Message us on WhatsApp.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <a
-              href={buildWhatsAppUrl(
-                `Hi! I want to activate/renew Qubill for ${ctx.userEmail} (${ctx.organization?.name ?? "Restaurant"}).`
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
-            >
-              <span>Pay / Activate on WhatsApp</span>
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
-            <Link
-              href="/dashboard/subscription"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
-            >
-              <span>View Plans</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
       {/* Owner & Organization Summary */}
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
           <div className="flex items-center gap-2.5">
             <User className="h-5 w-5 text-slate-600" aria-hidden="true" />
             <h2 className="text-base font-bold text-slate-900">
-              Owner & Organization
+              Owner &amp; Organization
             </h2>
           </div>
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
@@ -315,10 +277,9 @@ export default async function DashboardOverviewPage() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">License entitlement</dt>
+              <dt className="text-xs text-slate-500">License status</dt>
               <dd className="mt-0.5 font-medium capitalize text-slate-900">
-                {ctx.license?.entitlement_type ?? "trial"} (
-                {ctx.license?.status ?? "active"})
+                {access.allowed ? "Active (Paid)" : isExpiredAfterPaying ? "Expired" : "Inactive"}
               </dd>
             </div>
           </dl>
@@ -329,12 +290,9 @@ export default async function DashboardOverviewPage() {
             <h2 className="text-base font-bold text-slate-900">
               Primary Outlet
             </h2>
-            <Link
-              href="/dashboard/outlets"
-              className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"
-            >
-              View all ({ctx.outlets.length})
-            </Link>
+            <span className="text-xs font-medium text-slate-500">
+              {ctx.outlets.length} {ctx.outlets.length === 1 ? "outlet" : "outlets"}
+            </span>
           </div>
           {ctx.outlets[0] ? (
             <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">

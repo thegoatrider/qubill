@@ -9,9 +9,18 @@ import { createClient } from "@/lib/supabase/client";
 interface SignupFormProps {
   appName: string;
   initialPlan?: string;
+  initialCycle?: string;
 }
 
-export function SignupForm({ appName, initialPlan }: SignupFormProps) {
+export function SignupForm({ appName, initialPlan, initialCycle }: SignupFormProps) {
+  const nextSubscriptionPath = `/dashboard/subscription${
+    initialPlan || initialCycle
+      ? `?${new URLSearchParams({
+          ...(initialPlan ? { plan: initialPlan } : {}),
+          ...(initialCycle ? { cycle: initialCycle } : {}),
+        }).toString()}`
+      : ""
+  }`;
   const router = useRouter();
   const [step, setStep] = useState<"details" | "verify_email">("details");
 
@@ -82,7 +91,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
             outlet_city: outletCity.trim(),
             plan_slug: initialPlan || "growth",
           },
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=/pricing`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextSubscriptionPath)}`,
         },
       });
 
@@ -104,7 +113,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
 
       if (data.session) {
         await finalizeProvisioning();
-        router.replace("/pricing");
+        router.replace(nextSubscriptionPath);
         router.refresh();
         return;
       }
@@ -134,7 +143,7 @@ export function SignupForm({ appName, initialPlan }: SignupFormProps) {
         type: "signup",
         email: email.trim().toLowerCase(),
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=/pricing`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextSubscriptionPath)}`,
         },
       });
       if (resendError) {

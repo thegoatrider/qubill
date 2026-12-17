@@ -183,6 +183,20 @@ function roundPercent(numerator: number, denominator: number): number {
   return Math.round((numerator / denominator) * 1000) / 10;
 }
 
+function resolveEffectiveSubscriptionStatus(
+  sub: Subscription | null,
+  nowMs: number = Date.now()
+): string {
+  if (!sub) return "none";
+  if (sub.status === "active" && sub.current_period_end) {
+    const endMs = new Date(sub.current_period_end).getTime();
+    if (Number.isFinite(endMs) && endMs <= nowMs) {
+      return "expired";
+    }
+  }
+  return sub.status ?? "none";
+}
+
 export function buildSignupRecords(data: AdminDataset): AdminSignupRecord[] {
   const orgById = new Map(data.organizations.map((o) => [o.id, o]));
   const subByOrgId = new Map(
@@ -303,7 +317,7 @@ export function buildSignupRecords(data: AdminDataset): AdminSignupRecord[] {
       maxDevices: org?.max_devices ?? 6,
       planSlug: sub?.plan_slug ?? "—",
       billingCycle: sub?.billing_cycle ?? "monthly",
-      subscriptionStatus: sub?.status ?? "none",
+      subscriptionStatus: resolveEffectiveSubscriptionStatus(sub),
       trialEndsAt: sub?.trial_ends_at ?? null,
       currentPeriodEnd: sub?.current_period_end ?? null,
       hasPaid: capturedPayments.length > 0,
@@ -359,7 +373,7 @@ export function buildSignupRecords(data: AdminDataset): AdminSignupRecord[] {
       maxDevices: org.max_devices ?? 6,
       planSlug: sub?.plan_slug ?? "—",
       billingCycle: sub?.billing_cycle ?? "monthly",
-      subscriptionStatus: sub?.status ?? "none",
+      subscriptionStatus: resolveEffectiveSubscriptionStatus(sub),
       trialEndsAt: sub?.trial_ends_at ?? null,
       currentPeriodEnd: sub?.current_period_end ?? null,
       hasPaid: capturedPayments.length > 0,

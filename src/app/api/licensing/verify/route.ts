@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
 import { getRequestUser, verifyOrgMembership } from "@/lib/auth-server";
+import { getAppConfig } from "@/lib/config";
 import { buildBillingCorsHeaders } from "@/lib/cors";
 import {
   evaluateEntitlement,
   getConfiguredSigningKeys,
+  hasActiveSoftwareAccess,
   signLicensePayload,
   type LicenseTokenPayload,
 } from "@/lib/licensing";
-import {
-  computeManualSubscriptionStatus,
-  type ManualSubscriptionRecord,
-} from "@/lib/manual-subscriptions";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -72,8 +70,8 @@ export async function POST(request: Request) {
       { data: org },
       { data: device },
       { data: license },
+      { data: subscription },
       { data: profile },
-      manualSubRes,
     ] = await Promise.all([
         admin
           .from("organizations")
@@ -92,35 +90,40 @@ export async function POST(request: Request) {
           .eq("organization_id", organizationId)
           .single(),
         admin
+          .from("subscriptions")
+          .select("id, status, current_period_end")
+          .eq("organization_id", organizationId)
+          .maybeSingle(),
+        admin
           .from("profiles")
           .select("is_platform_admin")
           .eq("id", user.id)
           .maybeSingle(),
-        admin
-          .from("manual_subscriptions")
-          .select("status, expires_at")
-          .eq("user_id", user.id)
-          .maybeSingle(),
       ]);
 
-    const manualStatus = computeManualSubscriptionStatus(
-      manualSubRes.error
-        ? null
-        : ((manualSubRes.data as Pick<
-            ManualSubscriptionRecord,
-            "status" | "expires_at"
-          > | null) ?? null)
-    );
-    const hasManualAccess =
-      Boolean(profile?.is_platform_admin) ||
-      manualStatus === "active" ||
-      manualStatus === "trial";
+    const { siteUrl } = getAppConfig();
+    const access = hasActiveSoftwareAccess({
+      isPlatformAdmin: Boolean(profile?.is_platform_admin),
+      orgStatus: org?.status ?? null,
+      subscriptionStatus: subscription?.status ?? null,
+      currentPeriodEnd: subscription?.current_period_end ?? null,
+      licenseStatus: license?.status ?? null,
+      licenseExpiresAt: license?.expires_at ?? null,
+    });
 
-    if (!hasManualAccess) {
+    if (!access.allowed) {
       return NextResponse.json(
         {
           valid: false,
-          reason: "subscription_inactive",
+          reason:
+            access.reason === "suspended"
+              ? "organization_suspended"
+              : "subscription_expired",
+          message:
+            access.reason === "suspended"
+              ? "Your organization is suspended. Please contact support."
+              : "Your subscription has expired. Please recharge to continue.",
+          payment_url: `${siteUrl}/dashboard/subscription`,
           allow_data_export: true,
         },
         { headers }

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { SubscriptionManager } from "@/components/dashboard/SubscriptionManager";
-import { getAppConfig } from "@/lib/config";
+import { getAppConfig, isRazorpayConfigured } from "@/lib/config";
 import { loadDashboardContext } from "@/lib/dashboard-data";
 import { getActivePlans } from "@/lib/plans";
+import type { BillingCycle } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -10,12 +11,26 @@ export const metadata: Metadata = {
   title: "Subscription & Billing",
 };
 
-export default async function SubscriptionPage() {
-  const { appName, whatsappNumber } = getAppConfig();
-  const [ctx, { plans }] = await Promise.all([
+interface SubscriptionPageProps {
+  searchParams: Promise<{ plan?: string; cycle?: string }>;
+}
+
+export default async function SubscriptionPage({
+  searchParams,
+}: SubscriptionPageProps) {
+  const { appName } = getAppConfig();
+  const [ctx, { plans }, params] = await Promise.all([
     loadDashboardContext(),
     getActivePlans(),
+    searchParams,
   ]);
+
+  const initialCycle: BillingCycle | undefined =
+    params.cycle === "monthly" ||
+    params.cycle === "quarterly" ||
+    params.cycle === "annual"
+      ? params.cycle
+      : undefined;
 
   return (
     <div className="space-y-6">
@@ -33,13 +48,12 @@ export default async function SubscriptionPage() {
           appName={appName}
           organizationId={ctx.organization.id}
           subscription={ctx.subscription}
-          manualSubscription={ctx.manualSubscription}
           plans={plans}
           payments={ctx.payments}
           invoices={ctx.invoices}
-          paymentsAvailable={false}
-          whatsappNumber={whatsappNumber}
-          userEmail={ctx.userEmail}
+          paymentsAvailable={isRazorpayConfigured()}
+          initialPlanSlug={params.plan}
+          initialCycle={initialCycle}
         />
       ) : (
         <p className="text-sm text-slate-600">Organization not found.</p>

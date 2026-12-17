@@ -134,7 +134,7 @@ export function PricingSection({ plans }: PricingSectionProps) {
                 </ul>
 
                 <Link
-                  href={`/signup?plan=${encodeURIComponent(plan.slug)}`}
+                  href={`/signup?plan=${encodeURIComponent(plan.slug)}&cycle=${encodeURIComponent(cycle)}`}
                   className={`mt-8 inline-flex min-h-11 w-full items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
                     plan.is_popular
                       ? "bg-emerald-600 text-white hover:bg-emerald-700"

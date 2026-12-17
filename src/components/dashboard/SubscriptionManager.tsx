@@ -3,17 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, CreditCard, FileText, Gift, Loader2, Printer } from "lucide-react";
+import { Check, CreditCard, FileText, Loader2, Printer } from "lucide-react";
 import { formatPaise } from "@/lib/gst";
-import {
-  computeSubscriptionState,
-  type ManualSubscriptionRecord,
-} from "@/lib/manual-subscriptions";
-import {
-  calculateTrialCountdown,
-  formatCurrency,
-  getCyclePriceSummary,
-} from "@/lib/pricing";
+import { computeLiveSubscriptionStatus } from "@/lib/licensing";
+import { formatCurrency, getCyclePriceSummary } from "@/lib/pricing";
 import type {
   BillingCycle,
   Invoice,
@@ -61,13 +54,12 @@ interface SubscriptionManagerProps {
   appName: string;
   organizationId: string;
   subscription: Subscription | null;
-  manualSubscription?: ManualSubscriptionRecord | null;
   plans: Plan[];
   payments: Payment[];
   invoices: Invoice[];
   paymentsAvailable: boolean;
-  whatsappNumber?: string;
-  userEmail?: string;
+  initialPlanSlug?: string;
+  initialCycle?: BillingCycle;
 }
 
 function loadRazorpayScript(): Promise<boolean> {
@@ -88,21 +80,17 @@ export function SubscriptionManager({
   appName,
   organizationId,
   subscription,
-  manualSubscription = null,
   plans,
   payments,
   invoices,
   paymentsAvailable,
-  whatsappNumber = "919993234987",
-  userEmail = "",
+  initialCycle,
 }: SubscriptionManagerProps) {
   const router = useRouter();
   const [cycle, setCycle] = useState<BillingCycle>(
-    subscription?.billing_cycle ?? "annual"
+    initialCycle ?? subscription?.billing_cycle ?? "annual"
   );
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
-  const [claimingTrial, setClaimingTrial] = useState(false);
-  const [trialClaimedLocally, setTrialClaimedLocally] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,14 +113,15 @@ export function SubscriptionManager({
       const verifyData = await verifyRes.json();
       if (!verifyRes.ok) {
         setError(
-          verifyData.error || "Could not confirm your payment. Please contact support."
+          verifyData.error ||
+            "Could not confirm your payment. Please contact support."
         );
         return;
       }
       setNotice(
         verifyData.alreadyProcessed
           ? "Payment already confirmed and your subscription is active."
-          : `Payment confirmed! Tax invoice ${verifyData.invoiceNumber} has been issued and your Qubilling access is active.`
+          : `Payment confirmed! Tax invoice ${verifyData.invoiceNumber} has been issued and your account is now active.`
       );
       router.refresh();
     } catch (err) {
@@ -163,14 +152,17 @@ export function SubscriptionManager({
 
       if (!orderRes.ok) {
         setError(
-          orderData.error || "Unable to start checkout right now. Please try again."
+          orderData.error ||
+            "Unable to start checkout right now. Please try again."
         );
         return;
       }
 
       const loaded = await loadRazorpayScript();
       if (!loaded || !window.Razorpay) {
-        setError("Unable to load payment checkout. Please check your connection and try again.");
+        setError(
+          "Unable to load Razorpay checkout. Please check your connection and try again."
+        );
         return;
       }
 
@@ -209,35 +201,6 @@ export function SubscriptionManager({
     }
   }
 
-  async function handleClaimTrial() {
-    setError(null);
-    setNotice(null);
-    setClaimingTrial(true);
-    try {
-      const res = await fetch("/api/billing/claim-trial", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organizationId }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setError(data.error || "Could not activate 45-day free trial.");
-        return;
-      }
-      setTrialClaimedLocally(true);
-      setNotice(
-        "Your 45-day free trial is now active! You can now download and launch Qubilling POS."
-      );
-      router.refresh();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not activate free trial."
-      );
-    } finally {
-      setClaimingTrial(false);
-    }
-  }
-
   async function handleCancel() {
     setError(null);
     setNotice(null);
@@ -262,172 +225,91 @@ export function SubscriptionManager({
     }
   }
 
-  const isTrialUnclaimed =
-    !trialClaimedLocally &&
-    subscription?.status === "trialing" &&
-    subscription?.trial_claimed === false;
-  const trialCountdown =
-    subscription?.status === "trialing" &&
-    subscription.trial_claimed !== false &&
-    subscription.trial_started_at &&
-    subscription.trial_ends_at
-      ? calculateTrialCountdown(
-          subscription.trial_started_at,
-          subscription.trial_ends_at,
-          "active"
+  const now = new Date();
+  const liveStatus = computeLiveSubscriptionStatus(subscription, now);
+  const isActive = liveStatus === "active";
+  const hasPaidBefore = payments.some((p) => p.status === "captured");
+  const isExpired = !isActive && (hasPaidBefore || liveStatus === "expired");
+  const daysRemaining =
+    isActive && subscription?.current_period_end
+      ? Math.max(
+          0,
+          Math.ceil(
+            (new Date(subscription.current_period_end).getTime() -
+              now.getTime()) /
+              86_400_000
+          )
         )
-      : null;
-
-  const isExpiredOrUnpaid =
-    subscription?.status === "expired" ||
-    subscription?.status === "cancelled" ||
-    Boolean(trialCountdown?.isExpired);
-
-  const manualState = computeSubscriptionState(manualSubscription);
-  const hasManualRecord =
-    manualSubscription !== null && manualState.status !== "none";
-  const isManualActive =
-    manualState.status === "active" || manualState.status === "trial";
+      : 0;
 
   return (
     <div className="space-y-6">
-      {hasManualRecord && manualSubscription ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900">
-                  {manualSubscription.plan_name}
-                </h2>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                    manualState.badge === "expired"
-                      ? "bg-red-100 text-red-800"
-                      : manualState.badge === "expiring_soon"
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-emerald-100 text-emerald-800"
-                  }`}
-                >
-                  {manualState.badge === "expired"
-                    ? "Expired"
-                    : manualState.badge === "expiring_soon"
-                      ? `Expiring in ${manualState.daysRemaining}d (${manualState.status})`
-                      : manualState.status === "trial"
-                        ? `Trial Active (${manualState.daysRemaining}d left)`
-                        : `Active (${manualState.daysRemaining}d left)`}
-                </span>
-              </div>
-              <p className="mt-1.5 text-sm text-slate-600">
-                Started{" "}
-                <strong className="text-slate-900">
-                  {new Date(manualSubscription.starts_at).toLocaleDateString(
-                    "en-IN"
-                  )}
-                </strong>{" "}
-                · {isManualActive ? "Valid until" : "Expired on"}{" "}
-                <strong className="text-slate-900">
-                  {new Date(manualSubscription.expires_at).toLocaleDateString(
-                    "en-IN"
-                  )}
-                </strong>
-                {manualSubscription.amount_paid > 0
-                  ? ` · Paid ₹${Number(manualSubscription.amount_paid).toLocaleString("en-IN")} (${manualSubscription.payment_method})`
-                  : ` · ${manualSubscription.payment_method}`}
-              </p>
-            </div>
-          </div>
-        </section>
-      ) : null}
-
       {/* Active Plan Summary */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-slate-900">
-                Active Plan
+                Subscription Status
               </h2>
               <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
-                  isExpiredOrUnpaid
-                    ? "bg-red-100 text-red-800"
-                    : isTrialUnclaimed
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  isActive
+                    ? daysRemaining <= 7
                       ? "bg-amber-100 text-amber-800"
                       : "bg-emerald-100 text-emerald-800"
+                    : isExpired
+                      ? "bg-red-100 text-red-800"
+                      : "bg-amber-100 text-amber-800"
                 }`}
               >
-                {isManualActive
-                  ? manualState.status === "trial"
-                    ? "Trial Active"
-                    : "Active"
-                  : manualState.status === "expired"
-                    ? "Expired — Activation Required"
-                    : "Inactive — Activation Required"}
+                {isActive
+                  ? daysRemaining <= 7
+                    ? `Expiring in ${daysRemaining}d`
+                    : `Active (${daysRemaining}d left)`
+                  : isExpired
+                    ? "Subscription Expired"
+                    : "Inactive — Payment Required"}
               </span>
             </div>
 
-            {!isManualActive ? (
+            {isActive && subscription ? (
               <p className="mt-1.5 text-sm text-slate-600">
-                Your account does not have an active subscription yet. Contact
-                support or complete payment to have your account activated.
-              </p>
-            ) : null}
-
-            {isTrialUnclaimed ? (
-              <p className="mt-1.5 text-sm text-slate-600">
-                Choose a paid plan below or click{" "}
-                <strong>Claim Your 45-Day Free Trial</strong> at the bottom to
-                unlock Qubilling POS.
-              </p>
-            ) : subscription?.status === "trialing" && trialCountdown ? (
-              <div className="mt-2 space-y-2">
-                <p className="text-sm text-slate-600">
-                  45-Day Free Trial ·{" "}
-                  <strong className="text-slate-900">
-                    {trialCountdown.daysLeft} of {trialCountdown.totalDays} days
-                    left
-                  </strong>{" "}
-                  · Started{" "}
-                  {new Date(subscription.trial_started_at).toLocaleDateString(
-                    "en-IN"
-                  )}{" "}
-                  · Ends{" "}
-                  {new Date(subscription.trial_ends_at).toLocaleDateString(
-                    "en-IN"
-                  )}
-                </p>
-                <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className={`h-full rounded-full ${
-                      trialCountdown.isExpired ? "bg-red-500" : "bg-emerald-600"
-                    }`}
-                    style={{ width: `${trialCountdown.progressPercent}%` }}
-                  />
-                </div>
-              </div>
-            ) : (
-              <p className="mt-1 text-sm text-slate-600">
                 Plan:{" "}
                 <strong className="capitalize text-slate-900">
-                  {subscription?.plan_slug ?? "growth"}
+                  {subscription.plan_slug}
                 </strong>{" "}
                 · Cycle:{" "}
-                <span className="capitalize">
-                  {subscription?.billing_cycle ?? "monthly"}
-                </span>
-                {subscription?.current_period_end
+                <span className="capitalize">{subscription.billing_cycle}</span>
+                {subscription.current_period_end
                   ? ` · Valid until ${new Date(subscription.current_period_end).toLocaleDateString("en-IN")}`
                   : ""}
               </p>
+            ) : isExpired ? (
+              <p className="mt-1.5 text-sm text-red-700">
+                Your subscription expired
+                {subscription?.current_period_end
+                  ? ` on ${new Date(subscription.current_period_end).toLocaleDateString("en-IN")}`
+                  : ""}
+                . Please select a plan below and pay via Razorpay to recharge
+                your account.
+              </p>
+            ) : (
+              <p className="mt-1.5 text-sm text-slate-600">
+                Your account is not active yet. Choose a plan and duration below
+                and complete payment via Razorpay to activate your account
+                immediately.
+              </p>
             )}
-            {subscription?.cancel_at_period_end ? (
+
+            {subscription?.cancel_at_period_end && isActive ? (
               <p className="mt-1 text-xs font-medium text-amber-700">
                 Scheduled to cancel at period end.
               </p>
             ) : null}
           </div>
 
-          {subscription?.status === "active" && !subscription.cancel_at_period_end ? (
+          {isActive && !subscription?.cancel_at_period_end ? (
             <button
               type="button"
               disabled={cancelling}
@@ -462,16 +344,20 @@ export function SubscriptionManager({
         ) : null}
       </section>
 
-      {/* Plan Upgrade Selection */}
+      {/* Plan Selection */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Choose or Upgrade Your Plan
+              {isExpired
+                ? "Recharge Your Plan"
+                : isActive
+                  ? "Upgrade or Renew Your Plan"
+                  : "Choose a Plan & Pay"}
             </h2>
             <p className="text-xs text-slate-500">
-              Instant activation · GST tax invoice issued automatically after
-              payment
+              Instant activation via Razorpay · GST tax invoice issued
+              automatically after payment
             </p>
           </div>
 
@@ -493,13 +379,24 @@ export function SubscriptionManager({
           </div>
         </div>
 
+        {!paymentsAvailable ? (
+          <div
+            role="alert"
+            className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+          >
+            Razorpay keys are not configured in the server environment yet
+            (`RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`). Add your live or test
+            keys to enable checkout.
+          </div>
+        ) : null}
+
         <div className="mt-6 grid gap-4 md:grid-cols-3">
           {plans.map((plan) => {
             const summary = getCyclePriceSummary(plan, cycle);
-            const isCurrent =
-              subscription?.status === "active" &&
-              subscription.plan_slug === plan.slug &&
-              subscription.billing_cycle === cycle;
+            const isCurrentActive =
+              isActive &&
+              subscription?.plan_slug === plan.slug &&
+              subscription?.billing_cycle === cycle;
 
             return (
               <div
@@ -522,7 +419,10 @@ export function SubscriptionManager({
 
                 <div className="mt-4">
                   <span className="text-2xl font-bold text-slate-900">
-                    {formatCurrency(summary.effectiveMonthlyPrice, plan.currency)}
+                    {formatCurrency(
+                      summary.effectiveMonthlyPrice,
+                      plan.currency
+                    )}
                   </span>
                   <span className="text-xs text-slate-500"> / mo</span>
                   <p className="mt-0.5 text-[11px] text-slate-500">
@@ -541,99 +441,42 @@ export function SubscriptionManager({
                   ))}
                 </ul>
 
-                {paymentsAvailable ? (
-                  <button
-                    type="button"
-                    disabled={loadingPlan === plan.slug || isCurrent}
-                    onClick={() => handleCheckout(plan.slug)}
-                    className={`mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition disabled:opacity-50 ${
-                      plan.is_popular
-                        ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                        : "bg-slate-900 text-white hover:bg-slate-800"
-                    }`}
-                  >
-                    {loadingPlan === plan.slug ? (
-                      <>
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        <span>Opening Checkout...</span>
-                      </>
-                    ) : isCurrent ? (
-                      <span>Current plan</span>
-                    ) : (
-                      <>
-                        <CreditCard className="h-3.5 w-3.5" />
-                        <span>Subscribe &amp; Pay</span>
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <a
-                    href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-                      `Hi! I would like to pay & activate the ${plan.name} (${cycle}) plan for ${userEmail || "my Qubill account"}.`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition ${
-                      plan.is_popular
-                        ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                        : "bg-slate-900 text-white hover:bg-slate-800"
-                    }`}
-                  >
-                    Pay via WhatsApp
-                  </a>
-                )}
+                <button
+                  type="button"
+                  disabled={!paymentsAvailable || loadingPlan === plan.slug}
+                  onClick={() => handleCheckout(plan.slug)}
+                  className={`mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition disabled:opacity-50 ${
+                    plan.is_popular
+                      ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                      : "bg-slate-900 text-white hover:bg-slate-800"
+                  }`}
+                >
+                  {loadingPlan === plan.slug ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Opening Razorpay...</span>
+                    </>
+                  ) : isCurrentActive ? (
+                    <>
+                      <CreditCard className="h-3.5 w-3.5" />
+                      <span>Extend Plan</span>
+                    </>
+                  ) : isExpired ? (
+                    <>
+                      <CreditCard className="h-3.5 w-3.5" />
+                      <span>Recharge &amp; Pay</span>
+                    </>
+                  ) : (
+                    <>
+                      <CreditCard className="h-3.5 w-3.5" />
+                      <span>Subscribe &amp; Pay</span>
+                    </>
+                  )}
+                </button>
               </div>
             );
           })}
         </div>
-
-        {isTrialUnclaimed ? (
-          <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 space-y-3">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                  <Gift className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Want to try Qubill before paying?
-                  </h3>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    Claim 45 days of full access to Qubilling POS for free.
-                    Payment is required only after your 45-day trial ends.
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                disabled={claimingTrial}
-                onClick={handleClaimTrial}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
-              >
-                {claimingTrial ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Activating 45-Day Trial...</span>
-                  </>
-                ) : (
-                  <>
-                    <Gift className="h-4 w-4" aria-hidden="true" />
-                    <span>Claim Your 45-Day Free Trial</span>
-                  </>
-                )}
-              </button>
-            </div>
-            {error ? (
-              <p
-                role="alert"
-                className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-              >
-                {error}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
       </section>
 
       {/* Payment History & GST Invoices */}
@@ -642,8 +485,8 @@ export function SubscriptionManager({
           <h2 className="text-base font-bold text-slate-900">Payment History</h2>
           {payments.length === 0 ? (
             <p className="mt-3 text-sm text-slate-500">
-              No payments recorded yet. Choose a plan above to activate paid
-              billing.
+              No payments recorded yet. Choose a plan above to activate your
+              subscription.
             </p>
           ) : (
             <div className="mt-4 overflow-x-auto">
@@ -711,7 +554,8 @@ export function SubscriptionManager({
                     </p>
                     <p className="text-slate-500">
                       {new Date(inv.issued_at).toLocaleDateString("en-IN")} ·
-                      GST {inv.gst_rate_percent}% ({formatPaise(inv.tax_paise, inv.currency)})
+                      GST {inv.gst_rate_percent}% (
+                      {formatPaise(inv.tax_paise, inv.currency)})
                     </p>
                   </div>
                   <div className="flex items-center gap-3 text-right">

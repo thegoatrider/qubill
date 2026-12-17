@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "./config";
-import type { ManualSubscriptionRecord } from "./manual-subscriptions";
 import { createClient } from "./supabase/server";
 import type {
   AppVersion,
@@ -23,7 +22,6 @@ export interface DashboardContext {
   organization: Organization | null;
   outlets: Outlet[];
   subscription: Subscription | null;
-  manualSubscription: ManualSubscriptionRecord | null;
   legacyTrial: Trial | null;
   license: License | null;
   devices: Device[];
@@ -48,7 +46,7 @@ export async function loadDashboardContext(): Promise<DashboardContext> {
     redirect("/login");
   }
 
-  const [profileRes, membershipRes, versionsRes, manualSubRes] = await Promise.all([
+  const [profileRes, membershipRes, versionsRes] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, full_name, email, phone, is_platform_admin, created_at, updated_at")
@@ -67,11 +65,6 @@ export async function loadDashboardContext(): Promise<DashboardContext> {
       .select("*")
       .order("published_at", { ascending: false })
       .limit(10),
-    supabase
-      .from("manual_subscriptions")
-      .select("*")
-      .eq("user_id", user.id)
-      .maybeSingle(),
   ]);
 
   const orgId = membershipRes.data?.organization_id ?? null;
@@ -172,9 +165,6 @@ export async function loadDashboardContext(): Promise<DashboardContext> {
     organization: (orgRes.data as Organization | null) ?? null,
     outlets: (outletsRes.data as Outlet[] | null) ?? [],
     subscription: (subRes.data as Subscription | null) ?? null,
-    manualSubscription: manualSubRes.error
-      ? null
-      : ((manualSubRes.data as ManualSubscriptionRecord | null) ?? null),
     legacyTrial: (trialRes.data as Trial | null) ?? null,
     license: (licenseRes.data as License | null) ?? null,
     devices: devicesList,

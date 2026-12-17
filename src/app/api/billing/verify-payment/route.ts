@@ -120,20 +120,38 @@ export async function POST(request: Request) {
 
     const now = new Date();
     const cycle = (paymentRow.billing_cycle || "monthly") as BillingCycle;
-    const periodEnd = addBillingCycleDuration(now, cycle);
+    const targetPlanSlug = paymentRow.plan_slug || "growth";
 
-    const [{ data: plan }, { data: org }] = await Promise.all([
+    const [{ data: plan }, { data: org }, { data: existingSub }] = await Promise.all([
       admin
         .from("plans")
         .select("id, slug, name, max_outlets, max_devices, gst_rate_percent")
-        .eq("slug", paymentRow.plan_slug || "growth")
+        .eq("slug", targetPlanSlug)
         .single(),
       admin
         .from("organizations")
         .select("id, name, billing_email, gstin")
         .eq("id", organizationId)
         .single(),
+      admin
+        .from("subscriptions")
+        .select("id, plan_slug, status, current_period_end")
+        .eq("organization_id", organizationId)
+        .maybeSingle(),
     ]);
+
+    const existingEndMs = existingSub?.current_period_end
+      ? new Date(existingSub.current_period_end).getTime()
+      : 0;
+    const isRenewingSameActivePlan =
+      existingSub?.status === "active" &&
+      existingSub.plan_slug === targetPlanSlug &&
+      Number.isFinite(existingEndMs) &&
+      existingEndMs > now.getTime();
+    const periodStart = isRenewingSameActivePlan
+      ? new Date(existingEndMs)
+      : now;
+    const periodEnd = addBillingCycleDuration(periodStart, cycle);
 
     await admin
       .from("payments")
@@ -147,17 +165,20 @@ export async function POST(request: Request) {
 
     const { data: updatedSub } = await admin
       .from("subscriptions")
-      .update({
-        plan_id: plan?.id ?? null,
-        plan_slug: plan?.slug ?? paymentRow.plan_slug ?? "growth",
-        billing_cycle: cycle,
-        status: "active",
-        current_period_start: now.toISOString(),
-        current_period_end: periodEnd.toISOString(),
-        cancel_at_period_end: false,
-        cancelled_at: null,
-      })
-      .eq("organization_id", organizationId)
+      .upsert(
+        {
+          organization_id: organizationId,
+          plan_id: plan?.id ?? null,
+          plan_slug: plan?.slug ?? targetPlanSlug,
+          billing_cycle: cycle,
+          status: "active",
+          current_period_start: now.toISOString(),
+          current_period_end: periodEnd.toISOString(),
+          cancel_at_period_end: false,
+          cancelled_at: null,
+        },
+        { onConflict: "organization_id" }
+      )
       .select("id")
       .single();
 
@@ -178,17 +199,20 @@ export async function POST(request: Request) {
 
     await admin
       .from("licenses")
-      .update({
-        subscription_id: updatedSub?.id ?? null,
-        entitlement_type: "paid",
-        status: "active",
-        max_outlets: plan?.max_outlets ?? 3,
-        max_devices: plan?.max_devices ?? 6,
-        grace_period_days: 0,
-        issued_at: now.toISOString(),
-        expires_at: periodEnd.toISOString(),
-      })
-      .eq("organization_id", organizationId);
+      .upsert(
+        {
+          organization_id: organizationId,
+          subscription_id: updatedSub?.id ?? null,
+          entitlement_type: "paid",
+          status: "active",
+          max_outlets: plan?.max_outlets ?? 3,
+          max_devices: plan?.max_devices ?? 6,
+          grace_period_days: 0,
+          issued_at: now.toISOString(),
+          expires_at: periodEnd.toISOString(),
+        },
+        { onConflict: "organization_id" }
+      );
 
     const meta = (paymentRow.metadata ?? {}) as Record<string, number>;
     const invoiceNumber = generateInvoiceNumber(now);

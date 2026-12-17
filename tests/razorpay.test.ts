@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { describe, it } from "node:test";
-import { hasActiveSoftwareAccess } from "../src/lib/licensing.ts";
+import {
+  computeLiveSubscriptionStatus,
+  hasActiveSoftwareAccess,
+} from "../src/lib/licensing.ts";
 import {
   addBillingCycleDuration,
   verifyRazorpayPaymentSignature,
@@ -66,62 +69,64 @@ describe("Razorpay payment/webhook verification & 45-day payment wall", () => {
     );
   });
 
-  it("enforces hard payment wall after 45-day free trial expires", () => {
+  it("enforces Razorpay-only access and immediate expiry without trial bypass", () => {
     const now = new Date("2026-12-05T12:00:00Z");
-    const futureTrial = "2027-01-19T12:00:00Z"; // +45 days
-    const pastTrial = "2026-12-04T12:00:00Z"; // expired
+    const futurePeriod = "2027-01-05T12:00:00Z";
+    const pastPeriod = "2026-12-04T12:00:00Z";
 
-    const unclaimed = hasActiveSoftwareAccess(
+    // Trialing accounts are NOT allowed without Razorpay payment
+    const trialing = hasActiveSoftwareAccess(
       {
         orgStatus: "active",
         subscriptionStatus: "trialing",
-        trialClaimed: false,
-        trialEndsAt: futureTrial,
+        trialClaimed: true,
+        trialEndsAt: futurePeriod,
         licenseStatus: "active",
       },
       now
     );
-    assert.equal(unclaimed.allowed, false);
-    assert.equal(unclaimed.reason, "trial_not_claimed");
+    assert.equal(trialing.allowed, false);
+    assert.equal(trialing.reason, "payment_required");
 
+    // Expired paid subscription immediately stops working
+    const expiredPaid = hasActiveSoftwareAccess(
+      {
+        orgStatus: "active",
+        subscriptionStatus: "active",
+        currentPeriodEnd: pastPeriod,
+        licenseStatus: "active",
+      },
+      now
+    );
+    assert.equal(expiredPaid.allowed, false);
+    assert.equal(expiredPaid.reason, "expired");
     assert.equal(
-      hasActiveSoftwareAccess(
-        {
-          orgStatus: "active",
-          subscriptionStatus: "trialing",
-          trialClaimed: true,
-          trialEndsAt: futureTrial,
-          licenseStatus: "active",
-        },
+      computeLiveSubscriptionStatus(
+        { status: "active", current_period_end: pastPeriod },
         now
-      ).allowed,
-      true
+      ),
+      "expired"
     );
 
-    const expired = hasActiveSoftwareAccess(
-      {
-        orgStatus: "active",
-        subscriptionStatus: "trialing",
-        trialEndsAt: pastTrial,
-        licenseStatus: "active",
-      },
-      now
-    );
-    assert.equal(expired.allowed, false);
-    assert.equal(expired.reason, "payment_required");
-
-    // Paid active subscription unlocks software
+    // Paid active subscription unlocks software until period end
     assert.equal(
       hasActiveSoftwareAccess(
         {
           orgStatus: "active",
           subscriptionStatus: "active",
-          currentPeriodEnd: futureTrial,
+          currentPeriodEnd: futurePeriod,
           licenseStatus: "active",
         },
         now
       ).allowed,
       true
+    );
+    assert.equal(
+      computeLiveSubscriptionStatus(
+        { status: "active", current_period_end: futurePeriod },
+        now
+      ),
+      "active"
     );
 
     // Platform admin Demo Engine always allowed

@@ -7,7 +7,9 @@ import {
 } from "@/components/PricingPageClient";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
 import { PRICING_PLANS } from "@/config/pricing";
-import { isSupabaseConfigured } from "@/lib/config";
+import { isRazorpayConfigured, isSupabaseConfigured } from "@/lib/config";
+import { computeLiveSubscriptionStatus } from "@/lib/licensing";
+import { getActivePlans } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 import type { BillingCycle } from "@/lib/types";
 
@@ -18,23 +20,25 @@ export const metadata: Metadata = {
 };
 
 function resolvePlanName(planSlug: string | null | undefined): string {
-  if (!planSlug) return "Active";
+  if (!planSlug) return "Growth";
   const matched = PRICING_PLANS.find((p) => p.slug === planSlug);
   if (matched) return matched.name;
   return planSlug.charAt(0).toUpperCase() + planSlug.slice(1);
 }
 
 interface PricingUserContext {
-  customerName: string | null;
-  customerEmail: string | null;
+  isLoggedIn: boolean;
+  organizationId: string | null;
   activeSubscription: ActiveSubscriptionSummary | null;
+  expiredAt: string | null;
 }
 
 async function loadPricingUserContext(): Promise<PricingUserContext> {
   const empty: PricingUserContext = {
-    customerName: null,
-    customerEmail: null,
+    isLoggedIn: false,
+    organizationId: null,
     activeSubscription: null,
+    expiredAt: null,
   };
 
   if (!isSupabaseConfigured()) {
@@ -51,64 +55,66 @@ async function loadPricingUserContext(): Promise<PricingUserContext> {
       return empty;
     }
 
-    const [{ data: profile }, { data: membership }] = await Promise.all([
+    const { data: membership } = await supabase
+      .from("organization_members")
+      .select("organization_id")
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (!membership?.organization_id) {
+      return {
+        isLoggedIn: true,
+        organizationId: null,
+        activeSubscription: null,
+        expiredAt: null,
+      };
+    }
+
+    const [{ data: sub }, { data: capturedPayment }] = await Promise.all([
       supabase
-        .from("profiles")
-        .select("full_name, email")
-        .eq("id", user.id)
+        .from("subscriptions")
+        .select("plan_slug, billing_cycle, status, current_period_end")
+        .eq("organization_id", membership.organization_id)
         .maybeSingle(),
       supabase
-        .from("organization_members")
-        .select("organization_id")
-        .eq("user_id", user.id)
-        .eq("status", "active")
-        .order("created_at", { ascending: true })
+        .from("payments")
+        .select("id")
+        .eq("organization_id", membership.organization_id)
+        .eq("status", "captured")
         .limit(1)
         .maybeSingle(),
     ]);
 
-    const metaName =
-      typeof user.user_metadata?.full_name === "string"
-        ? user.user_metadata.full_name
-        : "";
-    const customerName = profile?.full_name || metaName || null;
-    const customerEmail = profile?.email || user.email || null;
-
-    if (!membership?.organization_id) {
-      return { customerName, customerEmail, activeSubscription: null };
-    }
-
-    const { data: sub } = await supabase
-      .from("subscriptions")
-      .select("plan_slug, billing_cycle, status, current_period_end")
-      .eq("organization_id", membership.organization_id)
-      .maybeSingle();
-
-    const isActiveStatus =
-      sub?.status === "active" || sub?.status === "complimentary";
-    const notExpired =
-      !sub?.current_period_end ||
-      new Date(sub.current_period_end).getTime() > Date.now();
-
-    if (!sub || !isActiveStatus || !notExpired) {
-      return { customerName, customerEmail, activeSubscription: null };
-    }
-
+    const liveStatus = computeLiveSubscriptionStatus(sub);
     const cycle: BillingCycle =
-      sub.billing_cycle === "monthly" ||
-      sub.billing_cycle === "quarterly" ||
-      sub.billing_cycle === "annual"
+      sub?.billing_cycle === "monthly" ||
+      sub?.billing_cycle === "quarterly" ||
+      sub?.billing_cycle === "annual"
         ? sub.billing_cycle
         : "annual";
 
+    if (liveStatus === "active" && sub) {
+      return {
+        isLoggedIn: true,
+        organizationId: membership.organization_id,
+        activeSubscription: {
+          planName: resolvePlanName(sub.plan_slug),
+          billingCycle: cycle,
+          expiresAt: sub.current_period_end ?? null,
+        },
+        expiredAt: null,
+      };
+    }
+
+    const isExpired = Boolean(capturedPayment) || liveStatus === "expired";
     return {
-      customerName,
-      customerEmail,
-      activeSubscription: {
-        planName: resolvePlanName(sub.plan_slug),
-        billingCycle: cycle,
-        expiresAt: sub.current_period_end ?? null,
-      },
+      isLoggedIn: true,
+      organizationId: membership.organization_id,
+      activeSubscription: null,
+      expiredAt: isExpired ? (sub?.current_period_end ?? null) : null,
     };
   } catch {
     return empty;
@@ -116,18 +122,20 @@ async function loadPricingUserContext(): Promise<PricingUserContext> {
 }
 
 export default async function PricingPage() {
-  const { customerName, customerEmail, activeSubscription } =
-    await loadPricingUserContext();
+  const [{ isLoggedIn, organizationId, activeSubscription, expiredAt }, { plans }] =
+    await Promise.all([loadPricingUserContext(), getActivePlans()]);
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
       <Navbar />
       <main className="flex-1">
         <PricingPageClient
-          plans={PRICING_PLANS}
-          customerName={customerName}
-          customerEmail={customerEmail}
+          plans={plans}
+          isLoggedIn={isLoggedIn}
+          organizationId={organizationId}
+          paymentsAvailable={isRazorpayConfigured()}
           activeSubscription={activeSubscription}
+          expiredAt={expiredAt}
         />
 
         <section className="mx-auto max-w-4xl px-4 py-14 text-center sm:px-6">

@@ -60,14 +60,14 @@ export default async function SoftwarePage() {
               </div>
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  {access.reason === "trial_not_claimed"
-                    ? `Claim Your 45-Day Free Trial to Launch ${appName}`
+                  {access.reason === "expired"
+                    ? `Subscription Expired — Recharge to Launch ${appName}`
                     : `Payment Required to Launch ${appName}`}
                 </h2>
                 <p className="mt-1 text-sm text-slate-700">
-                  {access.reason === "trial_not_claimed"
-                    ? `Choose a plan or claim your 45-day free trial first to unlock ${appName} POS billing for your counters.`
-                    : `Your 45-day free trial is up and payment is required to continue using ${appName} POS. Your historical records remain safe.`}
+                  {access.reason === "expired"
+                    ? `Your subscription has expired. Recharge your plan via Razorpay to continue using ${appName} POS. Your historical records remain safe.`
+                    : `Select a plan and complete payment via Razorpay to activate your account and unlock ${appName} POS.`}
                 </p>
               </div>
             </div>
@@ -77,8 +77,8 @@ export default async function SoftwarePage() {
               className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700"
             >
               <span>
-                {access.reason === "trial_not_claimed"
-                  ? "View Plans & Claim 45-Day Trial"
+                {access.reason === "expired"
+                  ? "Recharge & Renew"
                   : "Choose a Plan & Pay"}
               </span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
