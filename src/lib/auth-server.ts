@@ -102,23 +102,40 @@ export async function verifyOrgMembership(
   requireOwnerOrAdmin: boolean = false
 ): Promise<{ isMember: boolean; role: string | null }> {
   const admin = createAdminClient();
-  const { data } = await admin
-    .from("organization_members")
-    .select("role, status")
-    .eq("organization_id", organizationId)
-    .eq("user_id", userId)
-    .eq("status", "active")
-    .maybeSingle();
+  const [{ data: memberRows }, { data: org }] = await Promise.all([
+    admin
+      .from("organization_members")
+      .select("role, status")
+      .eq("organization_id", organizationId)
+      .eq("user_id", userId)
+      .eq("status", "active"),
+    admin
+      .from("organizations")
+      .select("owner_id")
+      .eq("id", organizationId)
+      .maybeSingle(),
+  ]);
 
-  if (!data) {
+  const isOrgOwner = org?.owner_id === userId;
+  const activeRoles = (memberRows ?? []).map((r) => r.role);
+
+  if (isOrgOwner || activeRoles.includes("owner")) {
+    return { isMember: true, role: "owner" };
+  }
+
+  if (activeRoles.includes("admin")) {
+    return { isMember: true, role: "admin" };
+  }
+
+  if (activeRoles.length === 0) {
     return { isMember: false, role: null };
   }
 
-  if (requireOwnerOrAdmin && data.role !== "owner" && data.role !== "admin") {
-    return { isMember: false, role: data.role };
+  if (requireOwnerOrAdmin) {
+    return { isMember: false, role: activeRoles[0] ?? null };
   }
 
-  return { isMember: true, role: data.role };
+  return { isMember: true, role: activeRoles[0] ?? null };
 }
 
 /**
