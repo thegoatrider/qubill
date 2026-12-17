@@ -146,12 +146,12 @@ describe("Razorpay payment/webhook verification & 45-day payment wall", () => {
   it("computes billing cycle durations accurately", () => {
     const start = new Date("2026-12-05T00:00:00Z");
     assert.equal(
-      addBillingCycleDuration(start, "monthly").toISOString(),
-      "2027-01-05T00:00:00.000Z"
-    );
-    assert.equal(
       addBillingCycleDuration(start, "quarterly").toISOString(),
       "2027-03-05T00:00:00.000Z"
+    );
+    assert.equal(
+      addBillingCycleDuration(start, "semi_annual").toISOString(),
+      "2027-06-05T00:00:00.000Z"
     );
     assert.equal(
       addBillingCycleDuration(start, "annual").toISOString(),

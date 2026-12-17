@@ -58,15 +58,15 @@ interface PricingPageClientProps {
 }
 
 const CYCLES: { id: BillingCycle; label: string; badge?: string }[] = [
-  { id: "monthly", label: "Monthly" },
-  { id: "quarterly", label: "Quarterly", badge: "Save 10%" },
-  { id: "annual", label: "Annual", badge: "Save 20%" },
+  { id: "quarterly", label: "Quarterly" },
+  { id: "semi_annual", label: "6 Months", badge: "Save 6%" },
+  { id: "annual", label: "Yearly", badge: "Best Value" },
 ];
 
 const CYCLE_LABELS: Record<BillingCycle, string> = {
-  monthly: "Monthly",
   quarterly: "Quarterly",
-  annual: "Annual",
+  semi_annual: "6 Months",
+  annual: "Yearly",
 };
 
 function formatDate(isoDate: string | null): string {
@@ -405,13 +405,11 @@ export function PricingPageClient({
                     <span className="text-sm text-slate-500">/ month</span>
                   </div>
                   <p className="mt-1.5 text-xs text-slate-500">
-                    {summary.months === 1
-                      ? summary.billingNote
-                      : `${totalFormatted} ${summary.billingNote.toLowerCase()}${
-                          summary.savingsPercent > 0
-                            ? ` · Save ${summary.savingsPercent}%`
-                            : ""
-                        }`}
+                    {`${totalFormatted} ${summary.billingNote.toLowerCase()}${
+                      summary.savingsPercent > 0
+                        ? ` · Save ${summary.savingsPercent}%`
+                        : ""
+                    }`}
                   </p>
                 </div>
 

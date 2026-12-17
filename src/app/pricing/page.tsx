@@ -90,8 +90,8 @@ async function loadPricingUserContext(): Promise<PricingUserContext> {
 
     const liveStatus = computeLiveSubscriptionStatus(sub);
     const cycle: BillingCycle =
-      sub?.billing_cycle === "monthly" ||
       sub?.billing_cycle === "quarterly" ||
+      sub?.billing_cycle === "semi_annual" ||
       sub?.billing_cycle === "annual"
         ? sub.billing_cycle
         : "annual";

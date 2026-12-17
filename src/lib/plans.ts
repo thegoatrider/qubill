@@ -9,9 +9,10 @@ export const FALLBACK_PLANS: Plan[] = [
     name: "Starter",
     tagline: "For single-counter shops getting off paper bills.",
     currency: "INR",
-    monthly_price: 799,
-    quarterly_price: 2157,
-    annual_price: 7668,
+    monthly_price: 566,
+    quarterly_price: 1699,
+    semi_annual_price: 3199,
+    annual_price: 6499,
     max_outlets: 1,
     max_devices: 2,
     trial_days: 60,
@@ -34,6 +35,7 @@ export const FALLBACK_PLANS: Plan[] = [
     currency: "INR",
     monthly_price: 1499,
     quarterly_price: 4047,
+    semi_annual_price: 7499,
     annual_price: 14388,
     max_outlets: 3,
     max_devices: 6,
@@ -58,6 +60,7 @@ export const FALLBACK_PLANS: Plan[] = [
     currency: "INR",
     monthly_price: 2799,
     quarterly_price: 7557,
+    semi_annual_price: 13999,
     annual_price: 26868,
     max_outlets: 25,
     max_devices: 50,
@@ -104,12 +107,20 @@ export async function getActivePlans(): Promise<PlansResult> {
       return { plans: FALLBACK_PLANS, source: "fallback" };
     }
 
-    const plans: Plan[] = data.map((row) => ({
-      ...row,
-      features: Array.isArray(row.features)
-        ? row.features.map((item) => String(item))
-        : [],
-    }));
+    const plans: Plan[] = data.map((row) => {
+      const fallback = FALLBACK_PLANS.find((f) => f.slug === row.slug);
+      return {
+        ...row,
+        quarterly_price:
+          row.slug === "starter" ? 1699 : row.quarterly_price,
+        semi_annual_price:
+          fallback?.semi_annual_price ?? Math.round(row.quarterly_price * 1.88),
+        annual_price: row.slug === "starter" ? 6499 : row.annual_price,
+        features: Array.isArray(row.features)
+          ? row.features.map((item) => String(item))
+          : [],
+      };
+    });
 
     return { plans, source: "supabase" };
   } catch {

@@ -76,6 +76,19 @@ function loadRazorpayScript(): Promise<boolean> {
   });
 }
 
+const CYCLE_OPTIONS: { id: BillingCycle; label: string }[] = [
+  { id: "quarterly", label: "Quarterly (3 mo)" },
+  { id: "semi_annual", label: "6 Months" },
+  { id: "annual", label: "Yearly (12 mo)" },
+];
+
+function normalizeCycle(cycle?: string | null): BillingCycle {
+  if (cycle === "quarterly" || cycle === "semi_annual" || cycle === "annual") {
+    return cycle;
+  }
+  return "annual";
+}
+
 export function SubscriptionManager({
   appName,
   organizationId,
@@ -88,7 +101,7 @@ export function SubscriptionManager({
 }: SubscriptionManagerProps) {
   const router = useRouter();
   const [cycle, setCycle] = useState<BillingCycle>(
-    initialCycle ?? subscription?.billing_cycle ?? "annual"
+    initialCycle ?? normalizeCycle(subscription?.billing_cycle)
   );
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
@@ -362,18 +375,18 @@ export function SubscriptionManager({
           </div>
 
           <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
-            {(["monthly", "quarterly", "annual"] as BillingCycle[]).map((c) => (
+            {CYCLE_OPTIONS.map((c) => (
               <button
-                key={c}
+                key={c.id}
                 type="button"
-                onClick={() => setCycle(c)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition ${
-                  cycle === c
+                onClick={() => setCycle(c.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  cycle === c.id
                     ? "bg-slate-900 text-white"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                {c}
+                {c.label}
               </button>
             ))}
           </div>

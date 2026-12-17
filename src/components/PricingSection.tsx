@@ -11,9 +11,9 @@ interface PricingSectionProps {
 }
 
 const CYCLES: { id: BillingCycle; label: string; badge?: string }[] = [
-  { id: "monthly", label: "Monthly" },
-  { id: "quarterly", label: "Quarterly", badge: "Save 10%" },
-  { id: "annual", label: "Annual", badge: "Save 20%" },
+  { id: "quarterly", label: "Quarterly" },
+  { id: "semi_annual", label: "6 Months", badge: "Save 6%" },
+  { id: "annual", label: "Yearly", badge: "Best Value" },
 ];
 
 export function PricingSection({ plans }: PricingSectionProps) {
@@ -33,8 +33,8 @@ export function PricingSection({ plans }: PricingSectionProps) {
             Plans built for every restaurant size
           </h2>
           <p className="mt-3 text-base text-slate-600">
-            Switch between monthly, quarterly, and annual billing cycles to
-            compare plans for your outlets.
+            Choose between quarterly, 6-month, and yearly billing cycles for
+            your restaurant outlets.
           </p>
 
           <div
@@ -111,13 +111,11 @@ export function PricingSection({ plans }: PricingSectionProps) {
                     <span className="text-sm text-slate-500">/ month</span>
                   </div>
                   <p className="mt-1.5 text-xs text-slate-500">
-                    {summary.months === 1
-                      ? summary.billingNote
-                      : `${formatCurrency(summary.totalPrice, plan.currency)} ${summary.billingNote.toLowerCase()}${
-                          summary.savingsPercent > 0
-                            ? ` · Save ${summary.savingsPercent}%`
-                            : ""
-                        }`}
+                    {`${formatCurrency(summary.totalPrice, plan.currency)} ${summary.billingNote.toLowerCase()}${
+                      summary.savingsPercent > 0
+                        ? ` · Save ${summary.savingsPercent}%`
+                        : ""
+                    }`}
                   </p>
                 </div>
 

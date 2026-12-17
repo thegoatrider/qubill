@@ -8,33 +8,34 @@ import {
 
 describe("Pricing cycle calculations", () => {
   const samplePlan = {
-    monthly_price: 1000,
-    quarterly_price: 2700,
-    annual_price: 9600,
+    monthly_price: 566,
+    quarterly_price: 1699,
+    semi_annual_price: 3199,
+    annual_price: 6499,
   };
 
-  it("computes monthly cycle accurately with 0% savings", () => {
-    const result = getCyclePriceSummary(samplePlan, "monthly");
-    assert.equal(result.totalPrice, 1000);
-    assert.equal(result.effectiveMonthlyPrice, 1000);
-    assert.equal(result.months, 1);
+  it("computes quarterly cycle accurately with 0% savings", () => {
+    const result = getCyclePriceSummary(samplePlan, "quarterly");
+    assert.equal(result.totalPrice, 1699);
+    assert.equal(result.effectiveMonthlyPrice, 566);
+    assert.equal(result.months, 3);
     assert.equal(result.savingsPercent, 0);
   });
 
-  it("computes quarterly effective monthly price and savings percentage", () => {
-    const result = getCyclePriceSummary(samplePlan, "quarterly");
-    assert.equal(result.totalPrice, 2700);
-    assert.equal(result.effectiveMonthlyPrice, 900);
-    assert.equal(result.months, 3);
-    assert.equal(result.savingsPercent, 10);
+  it("computes 6-month (semi_annual) effective monthly price and savings percentage", () => {
+    const result = getCyclePriceSummary(samplePlan, "semi_annual");
+    assert.equal(result.totalPrice, 3199);
+    assert.equal(result.effectiveMonthlyPrice, 533);
+    assert.equal(result.months, 6);
+    assert.equal(result.savingsPercent, 6);
   });
 
   it("computes annual effective monthly price and savings percentage", () => {
     const result = getCyclePriceSummary(samplePlan, "annual");
-    assert.equal(result.totalPrice, 9600);
-    assert.equal(result.effectiveMonthlyPrice, 800);
+    assert.equal(result.totalPrice, 6499);
+    assert.equal(result.effectiveMonthlyPrice, 542);
     assert.equal(result.months, 12);
-    assert.equal(result.savingsPercent, 20);
+    assert.equal(result.savingsPercent, 4);
   });
 
   it("formats INR currency cleanly", () => {

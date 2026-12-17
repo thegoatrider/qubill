@@ -26,8 +26,8 @@ export default async function SubscriptionPage({
   ]);
 
   const initialCycle: BillingCycle | undefined =
-    params.cycle === "monthly" ||
     params.cycle === "quarterly" ||
+    params.cycle === "semi_annual" ||
     params.cycle === "annual"
       ? params.cycle
       : undefined;

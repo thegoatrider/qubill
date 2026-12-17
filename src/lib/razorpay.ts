@@ -160,13 +160,13 @@ export async function fetchRazorpayOrder(
 
 export function addBillingCycleDuration(
   startDate: Date,
-  cycle: "monthly" | "quarterly" | "annual"
+  cycle: "quarterly" | "semi_annual" | "annual"
 ): Date {
   const next = new Date(startDate.getTime());
-  if (cycle === "monthly") {
-    next.setUTCMonth(next.getUTCMonth() + 1);
-  } else if (cycle === "quarterly") {
+  if (cycle === "quarterly") {
     next.setUTCMonth(next.getUTCMonth() + 3);
+  } else if (cycle === "semi_annual") {
+    next.setUTCMonth(next.getUTCMonth() + 6);
   } else {
     next.setUTCFullYear(next.getUTCFullYear() + 1);
   }

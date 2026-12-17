@@ -1,4 +1,4 @@
-export type BillingCycle = "monthly" | "quarterly" | "annual";
+export type BillingCycle = "quarterly" | "semi_annual" | "annual";
 
 export type SubscriptionStatus =
   | "trialing"
@@ -34,6 +34,7 @@ export interface Plan {
   currency: string;
   monthly_price: number;
   quarterly_price: number;
+  semi_annual_price?: number;
   annual_price: number;
   max_outlets?: number;
   max_devices?: number;

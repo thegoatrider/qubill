@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { PRICING_PLANS } from "@/config/pricing";
 import { recordAuditLog } from "@/lib/audit";
 import { getRequestUser, verifyOrgMembership } from "@/lib/auth-server";
 import { getAppConfig, isRazorpayConfigured } from "@/lib/config";
@@ -53,10 +54,13 @@ export async function POST(request: Request) {
     !organizationId ||
     !planSlug ||
     !billingCycle ||
-    !["monthly", "quarterly", "annual"].includes(billingCycle)
+    !["quarterly", "semi_annual", "annual"].includes(billingCycle)
   ) {
     return NextResponse.json(
-      { error: "organizationId, planSlug, and valid billingCycle are required." },
+      {
+        error:
+          "organizationId, planSlug, and valid billingCycle (quarterly, semi_annual, annual) are required.",
+      },
       { status: 400 }
     );
   }
@@ -117,7 +121,16 @@ export async function POST(request: Request) {
     }
 
     const { sellerStateCode, gstRatePercent } = getAppConfig();
-    const priceSummary = getCyclePriceSummary(plan, billingCycle);
+    const fallbackPlan = PRICING_PLANS.find((p) => p.slug === plan.slug);
+    const effectivePlan = {
+      ...plan,
+      quarterly_price:
+        plan.slug === "starter" ? 1699 : plan.quarterly_price,
+      semi_annual_price:
+        fallbackPlan?.semi_annual_price ?? Math.round(plan.quarterly_price * 1.88),
+      annual_price: plan.slug === "starter" ? 6499 : plan.annual_price,
+    };
+    const priceSummary = getCyclePriceSummary(effectivePlan, billingCycle);
     const gst = calculateGstPaise(
       priceSummary.totalPrice,
       Number(plan.gst_rate_percent ?? gstRatePercent),

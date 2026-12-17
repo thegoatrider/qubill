@@ -139,7 +139,7 @@ const SAMPLE_DATASET: AdminDataset = {
       organization_id: "org-1",
       plan_id: "plan-growth",
       plan_slug: "growth",
-      billing_cycle: "monthly",
+      billing_cycle: "quarterly",
       status: "active",
       trial_started_at: "2026-12-02T10:00:00Z",
       trial_ends_at: "2027-01-31T10:00:00Z",
@@ -156,7 +156,7 @@ const SAMPLE_DATASET: AdminDataset = {
       organization_id: "org-2",
       plan_id: "plan-starter",
       plan_slug: "starter",
-      billing_cycle: "monthly",
+      billing_cycle: "quarterly",
       status: "trialing",
       trial_started_at: "2026-10-15T10:00:00Z",
       trial_ends_at: "2026-12-14T10:00:00Z",
@@ -175,7 +175,7 @@ const SAMPLE_DATASET: AdminDataset = {
       organization_id: "org-1",
       subscription_id: "sub-1",
       plan_slug: "growth",
-      billing_cycle: "monthly",
+      billing_cycle: "quarterly",
       provider: "cashfree",
       cashfree_order_id: "order_cf_001",
       cashfree_payment_id: "cf_pay_001",
@@ -193,7 +193,7 @@ const SAMPLE_DATASET: AdminDataset = {
       organization_id: "org-2",
       subscription_id: "sub-2",
       plan_slug: "starter",
-      billing_cycle: "monthly",
+      billing_cycle: "quarterly",
       provider: "cashfree",
       cashfree_order_id: "order_cf_002",
       cashfree_payment_id: null,
@@ -327,7 +327,7 @@ describe("Admin reports, signup/payment/download aggregation, and CSV exports", 
     assert.equal(allReport.kpis.paidCustomers, 1);
     assert.equal(allReport.kpis.totalRevenuePaise, 176882);
     assert.equal(allReport.kpis.gstCollectedPaise, 26982);
-    assert.equal(allReport.kpis.estimatedMrrPaise, 149900);
+    assert.equal(allReport.kpis.estimatedMrrPaise, 134900);
     assert.equal(allReport.kpis.failedPaymentsCount, 1);
     assert.equal(allReport.kpis.trialToPaidRatePercent, 50);
     assert.equal(allReport.kpis.signupToDownloadRatePercent, 50);

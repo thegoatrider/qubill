@@ -10,39 +10,48 @@ export interface CyclePriceSummary {
 }
 
 export function getCyclePriceSummary(
-  plan: Pick<Plan, "monthly_price" | "quarterly_price" | "annual_price">,
+  plan: Pick<
+    Plan,
+    "monthly_price" | "quarterly_price" | "semi_annual_price" | "annual_price"
+  >,
   cycle: BillingCycle
 ): CyclePriceSummary {
-  if (cycle === "monthly") {
-    return {
-      cycle,
-      totalPrice: plan.monthly_price,
-      effectiveMonthlyPrice: plan.monthly_price,
-      months: 1,
-      savingsPercent: 0,
-      billingNote: "Billed monthly",
-    };
-  }
+  const quarterlyMonthlyBaseline = plan.quarterly_price / 3;
 
   if (cycle === "quarterly") {
-    const months = 3;
-    const baseline = plan.monthly_price * months;
-    const savingsPercent =
-      baseline > 0
-        ? Math.max(0, Math.round(((baseline - plan.quarterly_price) / baseline) * 100))
-        : 0;
     return {
       cycle,
       totalPrice: plan.quarterly_price,
-      effectiveMonthlyPrice: Math.round(plan.quarterly_price / months),
-      months,
-      savingsPercent,
+      effectiveMonthlyPrice: Math.round(plan.quarterly_price / 3),
+      months: 3,
+      savingsPercent: 0,
       billingNote: "Billed quarterly",
     };
   }
 
+  if (cycle === "semi_annual") {
+    const months = 6;
+    const totalPrice =
+      plan.semi_annual_price && plan.semi_annual_price > 0
+        ? plan.semi_annual_price
+        : Math.round(plan.quarterly_price * 1.88);
+    const baseline = quarterlyMonthlyBaseline * months;
+    const savingsPercent =
+      baseline > 0
+        ? Math.max(0, Math.round(((baseline - totalPrice) / baseline) * 100))
+        : 0;
+    return {
+      cycle,
+      totalPrice,
+      effectiveMonthlyPrice: Math.round(totalPrice / months),
+      months,
+      savingsPercent,
+      billingNote: "Billed every 6 months",
+    };
+  }
+
   const months = 12;
-  const baseline = plan.monthly_price * months;
+  const baseline = quarterlyMonthlyBaseline * months;
   const savingsPercent =
     baseline > 0
       ? Math.max(0, Math.round(((baseline - plan.annual_price) / baseline) * 100))
@@ -54,7 +63,7 @@ export function getCyclePriceSummary(
     effectiveMonthlyPrice: Math.round(plan.annual_price / months),
     months,
     savingsPercent,
-    billingNote: "Billed annually",
+    billingNote: "Billed yearly",
   };
 }
 
