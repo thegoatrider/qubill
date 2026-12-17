@@ -63,9 +63,20 @@ export async function POST(request: Request) {
 
   try {
     const membership = await verifyOrgMembership(user.id, organizationId, true);
+    if (membership.serviceRoleError) {
+      return NextResponse.json(
+        {
+          error:
+            "Server configuration error: SUPABASE_SERVICE_ROLE_KEY in Vercel is invalid or not a service_role key.",
+        },
+        { status: 500 }
+      );
+    }
     if (!membership.isMember) {
       return NextResponse.json(
-        { error: "Only organization owners or admins can initiate billing." },
+        {
+          error: `Only organization owners or admins can initiate billing (your role: ${membership.role ?? "none"}).`,
+        },
         { status: 403 }
       );
     }

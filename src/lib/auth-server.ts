@@ -100,30 +100,54 @@ export async function verifyOrgMembership(
   userId: string,
   organizationId: string,
   requireOwnerOrAdmin: boolean = false
-): Promise<{ isMember: boolean; role: string | null }> {
+): Promise<{ isMember: boolean; role: string | null; serviceRoleError?: boolean }> {
   const admin = createAdminClient();
-  const [{ data: memberRows }, { data: org }] = await Promise.all([
-    admin
-      .from("organization_members")
-      .select("role, status")
-      .eq("organization_id", organizationId)
-      .eq("user_id", userId)
-      .eq("status", "active"),
-    admin
-      .from("organizations")
-      .select("owner_id")
-      .eq("id", organizationId)
-      .maybeSingle(),
-  ]);
+  const [{ data: memberRows }, { data: org }, { data: profile }] =
+    await Promise.all([
+      admin
+        .from("organization_members")
+        .select("role, status")
+        .eq("organization_id", organizationId)
+        .eq("user_id", userId)
+        .eq("status", "active"),
+      admin
+        .from("organizations")
+        .select("id, owner_id")
+        .eq("id", organizationId)
+        .maybeSingle(),
+      admin
+        .from("profiles")
+        .select("is_platform_admin")
+        .eq("id", userId)
+        .maybeSingle(),
+    ]);
 
-  const isOrgOwner = org?.owner_id === userId;
+  // If service-role client couldn't read the organization at all, check via user's SSR client
+  if (!org) {
+    try {
+      const ssr = await createServerSupabase();
+      const { data: ssrOrg } = await ssr
+        .from("organizations")
+        .select("id, owner_id")
+        .eq("id", organizationId)
+        .maybeSingle();
+      if (ssrOrg) {
+        return { isMember: false, role: null, serviceRoleError: true };
+      }
+    } catch {
+      // Ignore SSR fallback error
+    }
+    return { isMember: false, role: null };
+  }
+
+  const isOrgOwner = org.owner_id === userId;
   const activeRoles = (memberRows ?? []).map((r) => r.role);
 
   if (isOrgOwner || activeRoles.includes("owner")) {
     return { isMember: true, role: "owner" };
   }
 
-  if (activeRoles.includes("admin")) {
+  if (activeRoles.includes("admin") || profile?.is_platform_admin) {
     return { isMember: true, role: "admin" };
   }
 
